@@ -12,6 +12,7 @@
  *       node fetch_orders.mjs --sample=50   （批量抽样：均匀抽取 N 个有订单的会员）
  *       node fetch_orders.mjs --all         （全量：所有有订单的会员）
  *       [--min-interval=1500] [--jitter=700]
+ *       [--retry=2] [--retry-base-sec=60] [--retry-speed=0]（失败重试：60s→120s；retry-speed=1 供测试加速）
  *
  * 限速（重要）：
  *   洗衣管家服务端有风控，短时间大量请求会导致接口「冷却」甚至直接踢掉登录账号。
@@ -50,9 +51,18 @@ const JITTER_MS = pickNum({ argv: ARGV, arg: 'jitter', env: 'LAUNDRY_JITTER_MS',
 const REST_EVERY = pickNum({ argv: ARGV, arg: 'rest-every', env: 'LAUNDRY_ORDER_REST_EVERY', def: 0 });
 const REST_BASE_SEC = pickNum({ argv: ARGV, arg: 'rest-sec', env: 'LAUNDRY_ORDER_REST_SEC', def: 60 });
 const REST_MAX_SEC = pickNum({ argv: ARGV, arg: 'rest-max', env: 'LAUNDRY_ORDER_REST_MAX', def: 900 });
-/* 单个会员整体失败后的等待：60 → 120 → 240 … 秒 */
+/* 单个会员整体失败后的等待：60 → 120 → 240 … 秒（保留原有配置，作为重试退避的兼容基线） */
 const FAIL_BASE_SEC = pickNum({ argv: ARGV, arg: 'fail-sec', env: 'LAUNDRY_ORDER_FAIL_SEC', def: 60 });
 const FAIL_MAX_SEC = pickNum({ argv: ARGV, arg: 'fail-max', env: 'LAUNDRY_ORDER_FAIL_MAX', def: 600 });
+/* 抓取失败后的等待重试：
+   --retry / LAUNDRY_RETRY_MAX                最大重试次数（不含首次尝试），默认 2 → 共 3 次尝试
+   --retry-base-sec / LAUNDRY_RETRY_BASE_SEC  首次重试等待秒数，默认复用 FAIL_BASE_SEC（60）
+   第 N 次重试等待 = base × 2^(N-1)，封顶 FAIL_MAX_SEC，即 60s → 120s → …
+   --retry-speed / LAUNDRY_RETRY_SPEED        测试加速：>0 时把“秒”按“秒×该值 毫秒”等待（=1 即 60s→60ms）；
+                                              默认 0，正式运行按真实秒等待，仅作用于重试/补抓等待。 */
+const RETRY_MAX = pickNum({ argv: ARGV, arg: 'retry', env: 'LAUNDRY_RETRY_MAX', def: 2 });
+const RETRY_BASE_SEC = pickNum({ argv: ARGV, arg: 'retry-base-sec', env: 'LAUNDRY_RETRY_BASE_SEC', def: FAIL_BASE_SEC });
+const RETRY_SPEED = pickNum({ argv: ARGV, arg: 'retry-speed', env: 'LAUNDRY_RETRY_SPEED', def: 0 });
 
 /* ---------------- 详情抓取范围 ----------------
    按店主要求：只抓【最近 N 笔】订单的完整详情（衣物/照片/支付），
@@ -249,11 +259,21 @@ function memberSig(m) {
   return createHash('md5').update(JSON.stringify(o)).digest('hex');
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* 重试/补抓专用等待：RETRY_SPEED>0 时把“秒”按“秒×RETRY_SPEED 毫秒”等待（=1 即 60 秒→60 毫秒），
+   便于 QA 用 mock 快速验证重试时序；默认按真实秒等待，正式运行不受影响。
+   只作用于重试退避与订单补抓等待，不改变统一限速器的请求间隔。 */
+function retrySleep(seconds) {
+  const ms = RETRY_SPEED > 0 ? seconds * RETRY_SPEED : seconds * 1000;
+  return sleep(Math.max(0, ms));
+}
+
 async function waitLong(seconds, reason) {
   console.log(`      [提示] ${reason}；等待 ${seconds} 秒后自动继续...`);
   const step = 10;
   for (let waited = 0; waited < seconds; waited += step) {
-    await sleep(Math.min(step, seconds - waited) * 1000);
+    await retrySleep(Math.min(step, seconds - waited));
     const elapsed = waited + step;
     const remain = seconds - elapsed;
     if (remain > 0) console.log(`        ⏳ 剩余约 ${remain} 秒 ...`);
@@ -261,7 +281,49 @@ async function waitLong(seconds, reason) {
   console.log(`        ✅ 等待结束，继续执行`);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* 登录失效检测：true=仍有效，false=已失效。
+   复用主循环既有的 localStorage code 判定口径；检测本身异常时保守视为有效，避免误停整个抓取。 */
+async function isLoginAlive(cdp) {
+  try {
+    const ok = await cdp.evaluate('(function(){ try { return !!((localStorage.getItem("code")||"").length); } catch(e){ return true; } })()', 5000);
+    return ok !== false;
+  } catch (e) {
+    return true;
+  }
+}
+
+/* 对单个会员执行“首次尝试 + 最多 RETRY_MAX 次重试”：
+   - 失败后按 60s → 120s → …（指数退避，封顶 FAIL_MAX_SEC）等待，再对【同一会员】重新抓取；
+   - 每次重试前检测登录，失效则立即返回 loginExpired，由主循环 break 停止整个抓取；
+   - 全部尝试都失败才返回 ok:false，交给主循环计入 failCount / 靠续传处理。
+   返回 { ok, result, lastErr, loginExpired, attempts }。 */
+async function fetchMemberWithRetry(cdp, m, rackMap, prevOrders, label) {
+  let lastErr = null;
+  const totalTry = Math.max(1, 1 + RETRY_MAX);
+  for (let n = 0; n < totalTry; n++) {
+    let result = null;
+    try {
+      result = await fetchMemberOrders(cdp, m, rackMap, prevOrders);
+    } catch (e) {
+      lastErr = e;
+    }
+    if (result) return { ok: true, result, lastErr: null, loginExpired: false, attempts: n + 1 };
+    if (n + 1 < totalTry) {
+      const retryNo = n + 1;
+      const waitSec = backoffSeconds(retryNo, RETRY_BASE_SEC, FAIL_MAX_SEC);
+      /* 兜底：避免错误消息里的“[错误]”字样被 orders_server.parseLine 误判为错误状态 */
+      const errText = String((lastErr && lastErr.message) || '').replace(/\[错误\]/g, '(错误)');
+      console.log(`  [重试] ${label} 第 ${retryNo}/${RETRY_MAX} 次重试，等待 ${waitSec} 秒后重新抓取（上次失败：${errText}）`);
+      await waitLong(waitSec, `${label} 抓取失败，准备第 ${retryNo}/${RETRY_MAX} 次重试`);
+      /* 等待期间登录可能失效：重试前再检测一次，失效就不再重试 */
+      if (!(await isLoginAlive(cdp))) {
+        console.log('  [重要] 登录状态已失效，停止重试（已抓数据均保留，重新登录后重跑可续传）。');
+        return { ok: false, result: null, lastErr, loginExpired: true, attempts: n + 1 };
+      }
+    }
+  }
+  return { ok: false, result: null, lastErr, loginExpired: false, attempts: totalTry };
+}
 
 /* 追加写入 jsonl 并强制刷盘，确保 kill/断电等异常退出不丢已抓数据 */
 function appendJsonlSync(filePath, content) {
@@ -400,6 +462,26 @@ function summaryOrder(row) {
   return o;
 }
 
+/* 对一批失败订单补抓一轮：成功则【原位替换】details 里对应的降级行，绝不追加，避免订单重复。
+   failedPos 记录降级行在 details 中的位置；若记录位置已无效（理论上不会）则安全追加并补记位置。
+   返回仍失败的订单数组；单笔失败不影响同批其它订单。 */
+async function redoFailedOrders(cdp, rows, details, failedPos) {
+  const still = [];
+  for (const row of rows) {
+    let ok = false;
+    try {
+      const r = await callApi(cdp, { act: 'getorderdetail', orderid: row.orderid }, 25000);
+      const fresh = { orderid: row.orderid, sncode: row.sncode, summary: row, detail: r };
+      const pos = failedPos.get(String(row.orderid));
+      if (pos != null && pos < details.length) details[pos] = fresh;   /* 原位替换降级行，订单数不变 */
+      else { failedPos.set(String(row.orderid), details.length); details.push(fresh); }
+      ok = true;
+    } catch (e) { /* 单笔超时/失败留到下一轮补抓，不阻塞同批其它订单 */ }
+    if (!ok) still.push(row);
+  }
+  return still;
+}
+
 async function fetchMemberOrders(cdp, m, rackMap, prevOrders) {
   const orders = await fetchOrderList(cdp, m);
   /* 注入架号 */
@@ -441,22 +523,22 @@ async function fetchMemberOrders(cdp, m, rackMap, prevOrders) {
     if (!ok) failedRows.push(row);
     /* 相邻订单详情的间隔由统一限速器（limiter，最小间隔 + 抖动）保证，此处不再单独 sleep */
   }
-  /* 失败的订单：暂停后统一补抓一轮（等待时长随失败规模放大，避免在已触发风控时继续加压） */
+  /* 失败的订单：暂停后统一补抓；补抓一轮仍失败的，再等一个退避周期补抓一次（仍失败才降级） */
   if (failedRows.length) {
     const redoWait = Math.min(FAIL_MAX_SEC, Math.max(FAIL_BASE_SEC, failedRows.length * 10));
     console.log(`  ${uid}：${failedRows.length} 笔订单取数失败，暂停 ${redoWait} 秒后统一补抓...`);
-    await sleep(redoWait * 1000);
-    const still = [];
-    for (const row of failedRows) {
-      let ok = false;
-      try {
-        const r = await callApi(cdp, { act: 'getorderdetail', orderid: row.orderid }, 25000);
-        const pos = failedPos.get(String(row.orderid));
-        if (pos != null) details[pos] = { orderid: row.orderid, sncode: row.sncode, summary: row, detail: r };
-        else details.push({ orderid: row.orderid, sncode: row.sncode, summary: row, detail: r });
-        ok = true;
-      } catch (e) { /* 超时不重试 */ }
-      if (!ok) still.push(row);
+    await retrySleep(redoWait);
+    let still = await redoFailedOrders(cdp, failedRows, details, failedPos);
+    /* 第二轮补抓仍失败的订单：等待 120 秒（base×2）后再补抓一次；登录已失效则直接降级，不再空等 */
+    if (still.length) {
+      if (!(await isLoginAlive(cdp))) {
+        console.log(`  ${uid}：登录状态已失效，跳过订单补抓重试（后续运行会自动补抓）`);
+      } else {
+        const redoRetryWait = backoffSeconds(2, RETRY_BASE_SEC, FAIL_MAX_SEC);
+        console.log(`  [重试] ${uid}：仍有 ${still.length} 笔订单补抓失败，等待 ${redoRetryWait} 秒后再补抓一次`);
+        await retrySleep(redoRetryWait);
+        still = await redoFailedOrders(cdp, still, details, failedPos);
+      }
     }
     if (still.length) console.log(`  ${uid}：仍有 ${still.length} 笔订单失败（已跳过，后续运行会自动补抓）`);
     return { orders: details, rows: orders, failedOrders: still.length, complete: still.length === 0, listSig: listSig(orders, rackMap) };
@@ -584,26 +666,26 @@ async function runBatch(cdp, sample) {
   for (let i = 0; i < todo.length; i++) {
     const m = todo[i];
     const uid = String(m.uid);
-    try {
-      const ok = await cdp.evaluate('(function(){ try { return !!((localStorage.getItem("code")||"").length); } catch(e){ return true; } })()', 5000);
-      if (ok === false) { console.log('  [重要] 登录状态已失效，停止（已抓数据均保留，重新登录后重跑可续传）。'); break; }
-    } catch (e) { /* ignore */ }
+    /* 每个会员开抓前检测登录：失效立即停止整个抓取（已抓数据保留，可续传） */
+    if (!(await isLoginAlive(cdp))) {
+      console.log('  [重要] 登录状态已失效，停止（已抓数据均保留，重新登录后重跑可续传）。');
+      break;
+    }
     const mStart = Date.now();
-    let result = null, lastErr = null;
     /* 带上上一轮的订单：老订单沿用已抓到的详情，避免只抓最近 N 单时丢失衣物/照片。
        提前取出供下面写盘闸门复用（同一轮同一 uid 只抓一次）。 */
     const prevRow = lastRowMap.get(uid);
-    try { result = await fetchMemberOrders(cdp, m, rackMap, prevRow && prevRow.orders); }
-    catch (e) {
-      lastErr = e;
-      const waitSec = backoffSeconds(consecutiveFail + 1, FAIL_BASE_SEC, FAIL_MAX_SEC);
-      await waitLong(waitSec, `${m.name || uid} 抓取失败（${e.message}），指数退避暂停 ${waitSec} 秒`);
-    }
+    /* 失败后等待重试：60s → 120s，对同一会员重新抓取；重试期间同样检测登录，失效即停。
+       只有经过完整重试仍失败，才计入 failCount / consecutiveFail（靠续传处理）。 */
+    const attempt = await fetchMemberWithRetry(cdp, m, rackMap, prevRow && prevRow.orders, m.name || uid);
+    if (attempt.loginExpired) break;   /* 重试期间登录失效：立即停止整个抓取 */
+    const result = attempt.result;
+    const lastErr = attempt.lastErr;
     if (!result) {
       failCount++; consecutiveFail++;
       /* 连续失败：抬高长休息时长（指数退避），避免在已触发风控时继续加压 */
       restSec = Math.min(REST_MAX_SEC, backoffSeconds(consecutiveFail, REST_BASE_SEC, REST_MAX_SEC));
-      console.log(`  [${i + 1}/${todo.length}] ${m.name || uid} 抓取失败：${(lastErr && lastErr.message) || ''}`);
+      console.log(`  [${i + 1}/${todo.length}] ${m.name || uid} 抓取失败（已重试 ${RETRY_MAX} 次）：${String((lastErr && lastErr.message) || '').replace(/\[错误\]/g, '(错误)')}`);
       if (consecutiveFail >= 4) { console.log('  连续失败过多，提前停止（稍后重跑可续传）。'); break; }
       continue;
     }
