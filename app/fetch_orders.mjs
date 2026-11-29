@@ -31,6 +31,11 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { RateLimiter, pickNum, backoffSeconds } from './rate_limit.mjs';
 import { isTargetGroup, TARGET_GROUP } from './group_filter.mjs';
+import {
+  statusOf, orderStatusMap, statusMapEqual,
+  hasInflightStatus, isAllFinalStatus, isInflightStatus,
+  computeContentSig,
+} from './inflight.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -72,6 +77,142 @@ if (!UID && SAMPLE <= 0) { console.error('用法: node fetch_orders.mjs --uid=<�
 
 /* 单实例锁 */
 const LOCK_PATH = path.join(OUT_DIR, '.orders_run.lock');
+
+/* ---------------- 轻量订单状态索引 ----------------
+   .orders_results.jsonl 有 474MB，不适合每轮扫描它来判断"订单状态有没有变"。
+   这里单独维护一个小索引（uid → { orderid: wstatus }）：
+     - 增量判定时用它决定"这个会员要不要重抓"（见下方 statusAllFinal / statusHasInflight）
+     - 每抓完一个会员就把该会员的状态并入内存索引，节流落盘
+   终态(330已自取/340已完成/101已取消)的订单不会再变，据此可以安全跳过（0 请求）。 */
+const STATUS_INDEX_PATH = path.join(OUT_DIR, '.order_status_index.json');
+const STATUS_FLUSH_EVERY = 20;   /* 每抓 20 个会员落盘一次 */
+const STATUS_FLUSH_MS = 30000;   /* 或距上次落盘超过 30 秒落盘一次 */
+
+/* uid → { orderid: wstatus } */
+const STATUS_INDEX = new Map();
+let statusDirty = false;
+let statusSinceFlush = 0;
+let statusLastFlush = Date.now();
+
+function loadStatusIndex() {
+  try {
+    if (!fs.existsSync(STATUS_INDEX_PATH)) return new Map();
+    const o = JSON.parse(fs.readFileSync(STATUS_INDEX_PATH, 'utf8'));
+    const idx = new Map();
+    for (const uid of Object.keys(o || {})) {
+      const m = o[uid];
+      if (!m || typeof m !== 'object') continue;
+      const clean = {};
+      for (const oid of Object.keys(m)) {
+        const w = Number(m[oid]);
+        if (Number.isFinite(w)) clean[oid] = w;
+      }
+      idx.set(String(uid), clean);
+    }
+    return idx;
+  } catch (e) {
+    console.log(`  [提示] 订单状态索引读取失败（按空索引处理）：${(e && e.message) || e}`);
+    return new Map();
+  }
+}
+
+function saveStatusIndex() {
+  try {
+    const o = {};
+    for (const [uid, m] of STATUS_INDEX) o[uid] = m;
+    const tmp = STATUS_INDEX_PATH + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(o), 'utf8');
+    fs.renameSync(tmp, STATUS_INDEX_PATH);
+    statusDirty = false;
+    statusSinceFlush = 0;
+    statusLastFlush = Date.now();
+  } catch (e) {
+    console.log(`  [提示] 订单状态索引写入失败：${(e && e.message) || e}`);
+  }
+}
+
+/* 落盘节流：太频繁写盘没意义，进程退出时还会再写一次 */
+function flushStatusIndex(force) {
+  if (!statusDirty) return;
+  if (!force && statusSinceFlush < STATUS_FLUSH_EVERY && (Date.now() - statusLastFlush) < STATUS_FLUSH_MS) return;
+  saveStatusIndex();
+}
+
+/* 状态读不出来的订单记成 ST_UNKNOWN（-1）：
+   它既不在终态集合里，也不在在途集合里 —— 于是"是否可跳过"的判定会把它算作"状态还会变"，
+   该会员下一轮必然重抓。宁可多发请求，也不能漏抓订单状态。 */
+const ST_UNKNOWN = -1;
+
+/* 从抓取结果里提取 { orderid: wstatus }。
+   result.orders 里每项是 { orderid, sncode, summary, detail }：
+   summary 可能被 optimize_jsonl 剥离过（变 undefined），而 detail.data.wstatus 一定有值，
+   所以两个来源都要看。 */
+function extractStatus(rows) {
+  const out = {};
+  for (const o of (rows || [])) {
+    if (!o) continue;
+    const id = String(o.orderid || (o.summary && o.summary.orderid) || '');
+    if (!id || id === 'undefined') continue;
+    const w = statusOf(o);   /* 平铺 / summary / detail.data 三种形态统一由 inflight.mjs 处理 */
+    out[id] = (w != null) ? w : ST_UNKNOWN;
+  }
+  return out;
+}
+
+/* 会员这一轮的完整状态映射：优先用 searchwashorders 列表行（行内自带 wstatus，
+   且包含详情抓取失败的订单，状态覆盖最全），再用详情里的 wstatus 兜底。 */
+function memberStatusMap(result) {
+  const map = orderStatusMap((result && result.rows) || []);
+  const fromDetail = extractStatus((result && result.orders) || []);
+  for (const k of Object.keys(fromDetail)) { if (map[k] == null) map[k] = fromDetail[k]; }
+  const rows = (result && result.rows) || [];
+  for (const r of rows) {
+    const id = String(r && r.orderid != null ? r.orderid : '');
+    if (!id || id === 'undefined') continue;
+    if (map[id] == null) map[id] = ST_UNKNOWN;
+  }
+  return map;
+}
+
+/* 从 jsonl 里已存的某会员那一行回填状态基线。
+   只认"完整"的那一行（complete !== false），否则行里的 orders 缺了抓失败的订单，
+   回填出来的基线会漏订单，不能作为"可以跳过"的依据。状态读不全也返回 null。 */
+function statusMapFromRow(row) {
+  if (!row || row.complete === false) return null;
+  const orders = Array.isArray(row.orders) ? row.orders : [];
+  if (!orders.length) return null;
+  const map = extractStatus(orders);
+  for (const o of orders) {
+    const id = String((o && o.orderid != null ? o.orderid : '') || '');
+    if (!id || id === 'undefined') return null;
+    if (map[id] == null || map[id] === ST_UNKNOWN) return null;
+  }
+  return map;
+}
+
+/* ---- 订单内容签名（写盘闸门用）----
+   实现放在 inflight.mjs（与判定逻辑同处，便于离线自测）。
+   .orders_results.jsonl 是只增不改的追加文件，一行约 145KB。修复后每轮会重抓
+   约 850 个"还有在途订单"的会员，若无条件追加，每轮会给 jsonl 增加约 420MB。
+   所以要用一个签名判断"内容是否真的变了"，没变就不写盘。 */
+/* 状态映射 → inflight.mjs 认的 { order: { list: [...] } } 结构，复用它的"在途"定义 */
+function statusList(map) {
+  return Object.keys(map || {}).map((orderid) => ({ orderid, wstatus: Number(map[orderid]) }));
+}
+/* 基线里是否还有在途订单(210/310/320)：直接用 inflight.mjs 的判定，不自己另写一套 */
+function statusHasInflight(map) {
+  return hasInflightStatus(map);
+}
+/* 基线里在途订单的笔数（210/310/320 各算一笔；状态读不出来的 -1 不算） */
+function statusInflightCount(map) {
+  return statusList(map).filter((r) => isInflightStatus(Number(r.wstatus))).length;
+}
+/* 全部订单都是终态(330已自取/340已完成/101已取消) → 状态不会再变，可以安全跳过（0 请求）。
+   空映射不算"全终态"（无从判断），要抓。 */
+function statusAllFinal(map) {
+  return isAllFinalStatus(map);
+}
+
 function acquireLock() {
   try {
     if (fs.existsSync(LOCK_PATH)) {
@@ -86,6 +227,7 @@ function acquireLock() {
 }
 process.on('exit', function () {
   try { if (fs.existsSync(LOCK_PATH) && fs.readFileSync(LOCK_PATH, 'utf8').trim() === String(process.pid)) fs.unlinkSync(LOCK_PATH); } catch (e) { /* ignore */ }
+  try { flushStatusIndex(true); } catch (e) { /* ignore */ }
 });
 
 function memberSig(m) {
@@ -273,9 +415,9 @@ async function fetchMemberOrders(cdp, m, rackMap) {
       if (!ok) still.push(row);
     }
     if (still.length) console.log(`  ${uid}：仍有 ${still.length} 笔订单失败（已跳过，后续运行会自动补抓）`);
-    return { orders: details, failedOrders: still.length, complete: still.length === 0, listSig: listSig(orders, rackMap) };
+    return { orders: details, rows: orders, failedOrders: still.length, complete: still.length === 0, listSig: listSig(orders, rackMap) };
   }
-  return { orders: details, failedOrders: 0, complete: true, listSig: listSig(orders, rackMap) };
+  return { orders: details, rows: orders, failedOrders: 0, complete: true, listSig: listSig(orders, rackMap) };
 }
 
 async function runBatch(cdp, sample) {
@@ -321,19 +463,69 @@ async function runBatch(cdp, sample) {
     console.log(`      架号索引加载失败：${e.message}（不影响抓取）`);
   }
 
-  /* 增量比对：纯 memberSig 判断，不调用 fetchOrderList 预检 */
+  /* ---- 轻量订单状态索引：读文件 + 用 jsonl 里已有的数据回填基线 ----
+     .orders_results.jsonl 有 474MB，每轮扫描它来判断"订单状态有没有变"代价太大，
+     所以单独维护一个小索引（.order_status_index.json，uid → { orderid: wstatus }）。
+
+     首次启用索引文件时，这里用 jsonl 里已抓到的订单状态回填基线，
+     避免"第一次跑就把所有会员重抓一遍"。
+     jsonl 记的是每个会员最后一轮的结果（按 uid 去重取最新），比索引文件更贴近当前，
+     所以以 jsonl 为准；jsonl 里读不出完整状态的行不建基线（该会员会被重抓）。 */
+  for (const [uid, m] of loadStatusIndex()) STATUS_INDEX.set(uid, m);
+  let seeded = 0, seedSkip = 0;
+  for (const [uid, row] of lastRowMap) {
+    const st = statusMapFromRow(row);
+    if (!st) { seedSkip++; continue; }
+    STATUS_INDEX.set(uid, st);
+    seeded++;
+  }
+  if (seeded || seedSkip) console.log(`      订单状态基线：${STATUS_INDEX.size} 人可用（jsonl 回填 ${seeded} 人，${seedSkip} 人状态不全将重抓）`);
+
+/* 增量比对：memberSig 判断会员列表字段变化，订单状态基线判断订单状态是否还在流转。
+   注意 memberSig 的 62 个字段里【没有订单状态】，所以只看 memberSig 会漏抓
+   「210门店已分拣 → 310已上架」这类状态流转（这正是本次要修的 Bug）。
+
+   状态基线的判定口径（比 inflight.mjs 的 210/310/320 更保守、更安全）：
+     - 全部订单都落在终态(330已自取/340已完成/101已取消) → 状态不会再变 → 0 请求跳过
+     - 只要还有任意一笔订单不在终态（含 200待收衣/210/220清洗中/300待上架/310/320）→ 必须重抓
+   用"全终态"而不是"非在途"作为跳过条件，是为了不漏掉 200/220/300 这些同样会流转的状态。 */
   const todo = [];
-  let skipN = 0, newN = 0, chgN = 0, redoN = 0;
+  let skipN = 0, newN = 0, chgN = 0, redoN = 0, pendN = 0, inflightN = 0, noIdxN = 0;
+  let inflightOrders = 0; /* 待刷新的在途订单笔数（210/310/320） */
   for (const m of picked) {
     const u = String(m.uid);
     if (doneUids.has(u) && incompleteUids.has(u)) { redoN++; todo.push(m); continue; }
     if (!doneUids.has(u)) { newN++; todo.push(m); continue; }
     if (sigMap.get(u) !== memberSig(m)) { chgN++; todo.push(m); continue; }
-    // memberSig 一致，直接跳过
+    /* 会员字段没变：再看订单状态基线（本地判定，不发请求） */
+    const st = STATUS_INDEX.get(u);
+    if (!st) { noIdxN++; todo.push(m); continue; }                  /* 没有状态基线 → 抓一次建立基线 */
+    if (!statusAllFinal(st)) {                                     /* 还有非终态订单 → 必须重抓 */
+      pendN++;
+      const inf = statusInflightCount(st);
+      /* inflight.mjs 的在途口径(210/310/320)命中 → 属于"在途"，订单随时会流转 */
+      if (inf || statusHasInflight(st)) { inflightN++; inflightOrders += inf; }
+      todo.push(m); continue;
+    }
+    /* 订单全是终态，状态不会再变 → 安全跳过，0 请求 */
     skipN++;
   }
   const mode = picked.length >= members.length ? '全量' : '抽样';
-  console.log(`  ${mode} ${picked.length} 人（含订单会员共 ${members.length} 人）；数据比对：内容一致跳过 ${skipN} 人，需抓取 ${todo.length} 人（新增 ${newN}、内容有变化 ${chgN}、补抓失败 ${redoN}）`);
+  console.log(`  ${mode} ${picked.length} 人（含订单会员共 ${members.length} 人）；数据比对：订单已终态跳过 ${skipN} 人（0 请求），需抓取 ${todo.length} 人（新增 ${newN}、内容有变化 ${chgN}、订单状态待刷新 ${pendN}[其中在途 ${inflightN} 人 / ${inflightOrders} 笔]、无状态基线 ${noIdxN}、补抓失败 ${redoN}）`);
+  /* 请求数估算：每个需抓取的会员 = 1 次 searchwashorders + N 次 getorderdetail（N=该会员订单数）。
+     跳过的会员 0 请求。基线里能查到订单数的用基线估算，查不到的（新会员）不计入。 */
+  let estOrders = 0, estKnown = 0;
+  for (const m of todo) {
+    const st = STATUS_INDEX.get(String(m.uid));
+    if (!st) continue;
+    const n = Object.keys(st).length;
+    if (!n) continue;
+    estOrders += n; estKnown++;
+  }
+  if (estKnown) {
+    const estReq = todo.length + estOrders;
+    console.log(`  请求数估算：约 ${estReq} 次（searchwashorders ${todo.length} + getorderdetail 约 ${estOrders}；${estKnown} 人按基线订单数估算，其余为新会员无法预估）；跳过的 ${skipN} 人 0 请求`);
+  }
   console.log('');  console.log('');
 
   console.log(`  限速设置：最小间隔 ${MIN_INTERVAL_MS}ms + 抖动 0~${JITTER_MS}ms（全程不停顿，仅按请求限速${REST_EVERY > 0 ? `；每 ${REST_EVERY} 人长休息 ${REST_BASE_SEC}s` : ''}）`);
@@ -341,6 +533,8 @@ async function runBatch(cdp, sample) {
   const t0 = Date.now();
   let okCount = 0, failCount = 0, orderTotal = 0, consecutiveFail = 0, doneSinceRest = 0;
   let restSec = REST_BASE_SEC; /* 长休息时长，连续失败时指数退避，成功后回落 */
+  let stChangedN = 0, stSameN = 0; /* 订单状态：有变化 / 未变（仅统计本轮抓过的会员） */
+  let writtenN = 0, skippedSameN = 0; /* 写盘闸门：内容变了才写 / 内容未变跳过写 */
   for (let i = 0; i < todo.length; i++) {
     const m = todo[i];
     const uid = String(m.uid);
@@ -367,8 +561,45 @@ async function runBatch(cdp, sample) {
     consecutiveFail = 0; restSec = REST_BASE_SEC; okCount++; orderTotal += result.orders.length;
     const mSec = Math.round((Date.now() - mStart) / 1000);
     const lsig = (result.listSig != null) ? result.listSig : '';
-    appendJsonlSync(jsonlPath, JSON.stringify({ uid: m.uid, name: m.name || '', phone: m.phone || '', sig: memberSig(m), listSig: lsig, fetchedAt: new Date().toISOString(), orderCount: result.orders.length, failedOrders: result.failedOrders, complete: result.complete, orders: result.orders }) + '\n');
-    console.log(`  [${i + 1}/${todo.length}] ${m.name || uid}：${result.orders.length} 单抓取完成（${mSec}s${mSec > 90 ? '，较慢' : ''}）`);
+
+    /* ---- 写盘闸门：内容真的变了才追加一行 ----
+       .orders_results.jsonl 是只增不改的追加文件，一行约 145KB。
+       修复后每轮会重抓约 850 个"还有在途订单"的会员，如果无条件追加，
+       每轮就会给 jsonl 增加约 420MB（实测），几天就把磁盘撑爆。
+       所以这里用【订单内容签名】判断：与上一轮存的内容一致 → 不写盘。
+       签名由"上一轮已存的那一行"现算得出，所以升级后的第一轮就立即生效。 */
+    const contentSig = computeContentSig(result.orders, result.orders.length, memberSig(m));
+    const prevRow = lastRowMap.get(uid);
+    const prevSig = prevRow ? computeContentSig(prevRow.orders, prevRow.orderCount, prevRow.sig) : null;
+    const contentChanged = !prevSig || prevSig !== contentSig;
+
+    if (contentChanged) {
+      appendJsonlSync(jsonlPath, JSON.stringify({ uid: m.uid, name: m.name || '', phone: m.phone || '', sig: memberSig(m), listSig: lsig, contentSig, fetchedAt: new Date().toISOString(), orderCount: result.orders.length, failedOrders: result.failedOrders, complete: result.complete, orders: result.orders }) + '\n');
+      /* 同一轮里同一 uid 只会抓一次，但保险起见同步更新 lastRowMap，
+         让"上一轮内容"的参照始终是最新落盘的那一行 */
+      lastRowMap.set(uid, { uid: m.uid, name: m.name || '', phone: m.phone || '', sig: memberSig(m), listSig: lsig, contentSig, fetchedAt: new Date().toISOString(), orderCount: result.orders.length, failedOrders: result.failedOrders, complete: result.complete, orders: result.orders });
+      writtenN++;
+    } else {
+      skippedSameN++;
+    }
+
+    /* 更新订单状态基线：与上一轮的状态映射对比，统计"有变化/未变"，
+       并把新状态并入内存索引（节流落盘）。
+       注意：即使状态没变也要更新索引 —— 基线要反映服务端最新的状态值，
+       否则下一轮会一直按旧状态判断，把已经变终态的订单当成还在途。 */
+    const newStatus = memberStatusMap(result);
+    const oldStatus = STATUS_INDEX.get(uid);
+    if (oldStatus) {
+      if (statusMapEqual(oldStatus, newStatus)) stSameN++;
+      else stChangedN++;
+    }
+    STATUS_INDEX.set(uid, newStatus);
+    statusDirty = true;
+    statusSinceFlush++;
+    flushStatusIndex(false);
+
+    const stNote = oldStatus ? (statusMapEqual(oldStatus, newStatus) ? '状态未变' : '状态有变化') : '';
+    console.log(`  [${i + 1}/${todo.length}] ${m.name || uid}：${result.orders.length} 单抓取完成（${mSec}s${mSec > 90 ? '，较慢' : ''}${stNote ? '，' + stNote : ''}${contentChanged ? '' : '，内容未变未写盘'}）`);
     await sleep(400);
     doneSinceRest++;
     if (REST_EVERY > 0 && doneSinceRest >= REST_EVERY && i < todo.length - 1) {
@@ -392,8 +623,12 @@ async function runBatch(cdp, sample) {
   fs.writeFileSync(outPath, JSON.stringify({ tool: '洗衣管家订单抓取(批量)', fetchedAt: new Date().toISOString(), memberCount: all.length, orderCount: totalOrders, members: all }), 'utf8');
 
   const elapsed = (Date.now() - t0) / 1000;
+  /* 收尾：把订单状态索引完整落盘（下次增量比对的依据） */
+  flushStatusIndex(true);
   console.log('');
   console.log(`  本次成功 ${okCount} 人 / 失败 ${failCount} 人；累计已抓 ${all.length} 人、${totalOrders} 单`);
+  console.log(`  订单状态：状态有变化 ${stChangedN} 人、状态未变 ${stSameN} 人（仅统计本轮抓过的会员）；状态索引 ${STATUS_INDEX.size} 人已落盘`);
+  console.log(`  写盘闸门：内容有变化写盘 ${writtenN} 人、内容未变跳过写盘 ${skippedSameN} 人（jsonl 只增不改，跳过可避免每轮暴涨数百 MB）`);
   console.log(`  本次耗时 ${Math.round(elapsed)} 秒；合并文件：${outPath}`);
   const remaining = members.length - all.length;
   if (okCount > 0 && remaining > 0) {

@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { RateLimiter, pickNum, backoffSeconds } from './rate_limit.mjs';
 import { isTargetGroup, TARGET_GROUP } from './group_filter.mjs';
+import { refetchReason } from './inflight.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -609,20 +610,34 @@ async function main() {
       const fullN = deepTargets.filter((m) => !doneUids.has(String(m.uid))).length;
       log(`      已指定全量刷新模式（--deep-full）：将重新获取全部会员详情（本次 ${fullN} 个）`);
       log('      [提醒] 全量刷新会跳过增量比对，请求数直接等于会员数，最容易触发服务端风控；');
-      log('             日常同步请勿加 --deep-full，让工具按 memberSig 只抓新增/有变更的会员。');
+      log('             日常同步请勿加 --deep-full，让工具按增量判定只抓新增/有变更的会员。');
       needFetch = deepTargets.filter((m) => !doneUids.has(String(m.uid)));
     } else {
-      let sigSkip = 0, sigChg = 0, noCache = 0;
+      let sigSkip = 0, sigChg = 0, noCache = 0, stChg = 0;
       for (const m of deepTargets) {
         const uid = String(m.uid);
         if (doneUids.has(uid)) continue; // 断点续传已完成的跳过
         const e = cache.entries[uid];
         if (!e || !e.memberSig) { noCache++; needFetch.push(m); continue; }
-        if (e.memberSig !== memberSig(m)) { sigChg++; needFetch.push(m); continue; }
-        // memberSig 一致：会员字段无变化，使用缓存中的旧详情（不调用 getuinfo）
+        /* 增量判定 v4：两个维度
+           ① 会员字段(memberSig)变了 → 重抓（原有逻辑）
+           ② 会员字段没变，但缓存里还有【状态还会变】的订单 → 也必须重抓。
+
+           ② 是本 Bug 的根因：会员列表接口 gettopuserlist 的 62 个字段里【没有订单状态】，
+           所以「210门店已分拣 → 310已上架」这类流转完全不会改变 memberSig，
+           只按 memberSig 判重会把这些会员永久跳过，订单状态永远停在旧值。
+
+           判定口径统一用 inflight.mjs 的 shouldRefetch（保守口径）：
+           只要有一笔订单不是终态(330已自取/340已完成/101已取消)就重抓，
+           200待收衣/220清洗中/300待上架 等中间态同样会流转，一并覆盖，不漏抓。 */
+        const reason = refetchReason({ memberSigChanged: e.memberSig !== memberSig(m), detail: e.detail });
+        if (reason === 'member-changed') { sigChg++; needFetch.push(m); continue; }
+        if (reason === 'order-pending') { stChg++; needFetch.push(m); continue; }
+        // 会员字段无变化，且订单全是终态：确定无变化，使用缓存中的旧详情（不调用 getuinfo）
         sigSkip++;
       }
-      log(`      增量比对 v3：${deepTargets.length} 人中已完成 ${doneUids.size} 人，memberSig 一致跳过 ${sigSkip} 人，需抓取 ${needFetch.length} 人（新增/无缓存 ${noCache}、字段变化 ${sigChg}）`);
+      log(`      增量比对 v4：${deepTargets.length} 人中已完成 ${doneUids.size} 人，确定无变化跳过 ${sigSkip} 人，需抓取 ${needFetch.length} 人（新增/无缓存 ${noCache}、会员字段变化 ${sigChg}、订单状态可能变化 ${stChg}）`);
+      log('        （订单状态维度：只要会员还有一笔没走完的订单，状态就可能变，本轮会重抓刷新）');
     }
 
     const remaining = needFetch;

@@ -342,6 +342,31 @@ window.__renderOverview = function (members, D) {
     function rawMoney(cents){ // 分 → 数字
       var n = Number(cents); return isFinite(n)? n/100 : null;
     }
+    /* 洗衣管家订单状态码 → 中文名。
+       与 微信AI助手/lib/data.mjs 的 WSTATUS 表保持一致（洗衣管家服务端只有这些状态码）。
+       用于把详情接口里缺失 wstatus_name 的订单（会员详情的 order.list 只有数字状态码）
+       也显示成「已上架·待取件」这类中文，而不是干巴巴的「状态码 310」。
+       105=已派单(取件) 是 app/inflight.mjs 里记录的服务端状态码，一并映射以免漏显。 */
+    var WSTATUS_TEXT = {
+      101:'已取消', 105:'已派单(取件)', 200:'待收衣', 210:'门店已分拣', 220:'清洗中',
+      300:'清洗完成·待上架', 310:'已上架·待取件', 320:'已配送',
+      330:'已自取', 340:'已完成'
+    };
+    /* 取订单状态的中文名：
+       ① 接口自带 wstatus_name 就用它（洗衣管家已自取的订单最准）；
+       ② 没有就按状态码查表（会员详情的 order.list 只有 wstatus 数字）；
+       ③ 表里也没有的未知码，才退回「状态码 N」，保证信息不丢失。 */
+    function wstatusText(o){
+      if(!o) return '—';
+      var n = o.wstatus_name ? o.wstatus_name : (o.summary && o.summary.wstatus_name ? o.summary.wstatus_name : '');
+      if(n) return n;
+      var w = (o.wstatus != null) ? o.wstatus
+            : (o.summary && o.summary.wstatus != null ? o.summary.wstatus
+            : (o.detail && o.detail.data && o.detail.data.wstatus != null ? o.detail.data.wstatus : null));
+      if(w == null) return '—';
+      var t = WSTATUS_TEXT[Number(w)];
+      return t ? t : ('状态码 ' + w);
+    }
     function badgeLevel(v){
       var cls='b-level'; if(v==='全价会员') cls+=' full'; else if(v==='代收点') cls+=' agent';
       return '<span class="badge '+cls+'">'+esc(v||'—')+'</span>';
@@ -461,7 +486,7 @@ window.__renderOverview = function (members, D) {
       document.head.appendChild(s);
     }
     function orderSummaryCardHtml(o){
-      var st = o.wstatus_name || (o.wstatus != null ? ('状态码 ' + o.wstatus) : '—');
+      var st = wstatusText(o);
       return '<div class="o-card" style="background:#FFFDF6"><div class="o-hd" style="cursor:default"><span class="o-sn2">'+esc(o.sncode||o.orderid)+'</span><span class="o-st2">'+esc(st)+'</span>'+(o.poscode?('<span class="o-pos">架 '+esc(o.poscode)+'</span>'):'')+'<span class="o-amt2">¥'+fmtYuan(o.trmb)+'</span><span class="o-dt2">'+esc(o.ctime||'')+'</span></div><div class="o-bd" style="display:block;border-top:1px dashed var(--line)"><div class="o-pay">该订单的完整详情（衣物/照片/支付）尚未抓取——重跑「导出会员数据(含详情).cmd」后自动补齐。</div></div></div>';
     }
     function orderCardHtml(o){
@@ -470,7 +495,7 @@ window.__renderOverview = function (members, D) {
       var imgarr = (o.detail && o.detail.imgarr) || {};
       var plist = (o.detail && o.detail.plist) || {};
       var photoN = 0; for (var k in imgarr){ photoN += (imgarr[k]||[]).length; }
-      var st = d.wstatus_name || (d.wstatus!=null ? ('状态码 '+d.wstatus) : '—');
+      var st = wstatusText(d.wstatus!=null ? d : o);
       var hd = '<div class="o-hd"><span class="o-sn2">'+esc(o.sncode||o.orderid)+'</span><span class="o-st2">'+esc(st)+'</span><span class="o-amt2">¥'+fmtYuan(d.trmb)+'</span><span class="o-tog">[展开]</span><div class="o-dt2">'+esc(d.ctime||'')+(garments.length?(' · '+garments.length+' 件衣物'):'')+(photoN?(' · '+photoN+' 张照片'):'')+'</div></div>';
       var bd = [];
       if(garments.length){
@@ -661,7 +686,7 @@ window.__renderOverview = function (members, D) {
           } else {
             if(dRef && dRef.order && dRef.order.list && dRef.order.list.length){
               if(stEl) stEl.innerHTML = '该会员的完整订单数据尚未抓取，以下为详情中的最近 ' + dRef.order.list.length + ' 笔订单';
-              if(boxEl) boxEl.innerHTML = '<div style="overflow:auto"><table class="ordtable"><thead><tr><th>订单号</th><th>业务码</th><th>金额</th><th>状态码</th><th>时间</th></tr></thead><tbody>' + dRef.order.list.map(function(o){ return '<tr><td>'+esc(o.orderid)+'</td><td>'+esc(o.sncode)+'</td><td class="money">¥'+fmtYuan(o.trmb)+'</td><td>'+esc(o.wstatus)+'</td><td class="muted">'+esc(o.ctime)+'</td></tr>'; }).join('') + '</tbody></table></div>';
+              if(boxEl) boxEl.innerHTML = '<div style="overflow:auto"><table class="ordtable"><thead><tr><th>订单号</th><th>业务码</th><th>金额</th><th>订单状态</th><th>时间</th></tr></thead><tbody>' + dRef.order.list.map(function(o){ return '<tr><td>'+esc(o.orderid)+'</td><td>'+esc(o.sncode)+'</td><td class="money">¥'+fmtYuan(o.trmb)+'</td><td>'+esc(wstatusText(o))+'</td><td class="muted">'+esc(o.ctime)+'</td></tr>'; }).join('') + '</tbody></table></div>';
             } else if(dRef){
               if(stEl) stEl.innerHTML = '该会员暂无订单记录（完整订单数据尚未抓取）';
             } else {
