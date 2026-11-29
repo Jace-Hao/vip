@@ -18,15 +18,19 @@
  *   330=已自取 340=已完成
  *
  * 两类状态：
- *   · 终态（330已自取 / 340已完成 / 101已取消）：订单已结束，状态不会再变；
+ *   · 终态（320已配送 / 330已自取 / 340已完成 / 101已取消）：订单已结束，状态不会再变；
  *     只有订单全是终态的会员才可以安全跳过，不再发请求。
- *   · 非终态：状态还会继续流转（待收衣→已分拣→清洗中→待上架→已上架→已配送→已自取），
+ *     注意：按店主要求，【已配送(320)视为完成订单】——衣物已送出，无需再跟踪取件，
+ *     从此不再重复抓取。这同时解决了 2024/2025 年老订单卡在 320 每轮被重抓的问题。
+ *   · 非终态：状态还会继续流转（待收衣→已分拣→清洗中→待上架→已上架→已配送），
  *     必须重新抓取才能拿到最新状态。
+ *     流转链：200→210→220→300→310→320(终态)；330/340 是另一条完成路径。
  *
  * 【两种口径的区别，别用混】
  *   · 严格口径（INFLIGHT_WSTATUS / isInflightStatus / hasInflightOrder /
  *     hasInflightStatus / statusHasInflight / statusInflightCount）
- *     只认 210/310/320 三个"衣物还没取走"的状态。
+ *     只认 210/310 两个"衣物还在店里、还没上架/配送"的状态。
+ *     320 已配送已是终态，不再算在途。
  *     用途：统计"有多少笔在途订单"，以及判断某笔订单【是否还没终结】。
  *   · 保守口径（isFinalStatus / hasPendingOrder / hasNonFinalOrder /
  *     hasNonFinalStatus / isAllFinalStatus / statusAllFinal）
@@ -38,17 +42,18 @@
  * ============================================================ */
 import { createHash } from 'node:crypto';
 
-/* 终态：不会再变化，触发重抓没有意义 */
-export const FINAL_WSTATUS = new Set([330, 340, 101]);
+/* 终态：不会再变化，触发重抓没有意义。
+   320 已配送按店主要求视为完成订单（衣物已送出，不再跟踪取件）。 */
+export const FINAL_WSTATUS = new Set([320, 330, 340, 101]);
 
-/* 在途（严格口径）：衣物还没被取走，状态会继续流转（210→310已上架→320→330已自取）。
+/* 在途（严格口径）：衣物还在店里、尚未配送，状态会继续流转（210→310已上架→320已配送终态）。
    仅用于统计口径；"是否跳过"请用 isAllFinalStatus / hasPendingOrder。 */
-export const INFLIGHT_WSTATUS = new Set([210, 310, 320]);
+export const INFLIGHT_WSTATUS = new Set([210, 310]);
 
 /* ---------------- 单个状态码判定 ---------------- */
 
 /**
- * 某个状态码是不是终态（330已自取 / 340已完成 / 101已取消）。
+ * 某个状态码是不是终态（320已配送 / 330已自取 / 340已完成 / 101已取消）。
  * @param {number|string|null|undefined} code 状态码
  * @returns {boolean}
  */
@@ -58,7 +63,7 @@ export function isFinalStatus(code) {
 }
 
 /**
- * 某个状态码是不是在途（严格口径：210/310/320）。
+ * 某个状态码是不是在途（严格口径：210/310；320已配送算终态）。
  * @param {number|string|null|undefined} code 状态码
  * @returns {boolean}
  */
@@ -106,7 +111,7 @@ function orderRows(detail) {
 }
 
 /**
- * 缓存详情里是否还有【在途订单】（严格口径：210/310/320）。
+ * 缓存详情里是否还有【在途订单】（严格口径：210/310；320已配送算终态）。
  * @param {object} [detail] getuinfo 返回的会员详情对象
  * @returns {boolean} 没有详情或没有订单时为 false
  */
@@ -130,7 +135,7 @@ export function hasPendingOrder(detail) {
     for (const r of orderRows(detail)) {
       const w = statusOf(r);
       if (w == null) return true;          /* 状态码读不出来 → 保守当作还在流转 */
-      if (!isFinalStatus(w)) return true;  /* 105/200/210/220/300/310/320 等非终态 */
+      if (!isFinalStatus(w)) return true;  /* 105/200/210/220/300/310 等非终态（320已是终态） */
     }
     return false;
   } catch (e) { return false; }
@@ -173,7 +178,7 @@ export function statusMapEqual(a, b) {
 }
 
 /**
- * 状态映射里是否还有在途订单（严格口径 210/310/320）。
+ * 状态映射里是否还有在途订单（严格口径 210/310；320已配送算终态）。
  * @param {Object<string, number>} map
  * @returns {boolean}
  */
@@ -209,7 +214,7 @@ export function isAllFinalStatus(map) {
 export const statusAllFinal = isAllFinalStatus;
 
 /**
- * 状态映射里在途订单（210/310/320）的笔数。
+ * 状态映射里在途订单（210/310）的笔数；320已配送算终态，不计入。
  * @param {Object<string, number>} map
  * @returns {number}
  */

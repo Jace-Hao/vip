@@ -487,7 +487,7 @@ window.__renderOverview = function (members, D) {
     }
     function orderSummaryCardHtml(o){
       var st = wstatusText(o);
-      return '<div class="o-card" style="background:#FFFDF6"><div class="o-hd" style="cursor:default"><span class="o-sn2">'+esc(o.sncode||o.orderid)+'</span><span class="o-st2">'+esc(st)+'</span>'+(o.poscode?('<span class="o-pos">架 '+esc(o.poscode)+'</span>'):'')+'<span class="o-amt2">¥'+fmtYuan(o.trmb)+'</span><span class="o-dt2">'+esc(o.ctime||'')+'</span></div><div class="o-bd" style="display:block;border-top:1px dashed var(--line)"><div class="o-pay">该订单的完整详情（衣物/照片/支付）尚未抓取——重跑「导出会员数据(含详情).cmd」后自动补齐。</div></div></div>';
+      return '<div class="o-card" style="background:#FFFDF6"><div class="o-hd" style="cursor:default"><span class="o-sn2">'+esc(o.sncode||o.orderid)+'</span><span class="o-st2">'+esc(st)+'</span>'+(o.poscode?('<span class="o-pos">架 '+esc(o.poscode)+'</span>'):'')+'<span class="o-amt2">¥'+fmtYuan(o.trmb)+'</span><span class="o-dt2">'+esc(o.ctime||'')+'</span></div><div class="o-bd" style="display:block;border-top:1px dashed var(--line)"><div class="o-pay">仅保留订单信息（按设置只抓最近 10 笔订单的完整详情）。如需查看这笔的衣物/照片，可对单个会员抓全量。</div></div></div>';
     }
     function orderCardHtml(o){
       var d = (o.detail && o.detail.data) || {};
@@ -675,12 +675,13 @@ window.__renderOverview = function (members, D) {
               }
               /* 合并：缓存中的完整订单 + 详情接口里尚未入库的新订单（标注"详情待补抓"） */
               var items = []; var have = {};
-              rec.orders.forEach(function(o){ have[String(o.orderid)] = 1; items.push({ t: 'full', o: o, ctime: ((o.detail && o.detail.data && o.detail.data.ctime) || '') }); });
+              /* 有 detail.data 才是完整详情卡；只有订单信息的走摘要卡（其状态等字段平铺在 o 上） */
+              rec.orders.forEach(function(o){ have[String(o.orderid)] = 1; var hasDetail = !!(o.detail && o.detail.data); items.push({ t: hasDetail ? 'full' : 'sum', o: o, ctime: ((hasDetail && o.detail.data.ctime) || o.ctime || '') }); });
               if(d && d.order && d.order.list){ d.order.list.forEach(function(o){ if(o && o.orderid != null && !have[String(o.orderid)]) items.push({ t: 'sum', o: o, ctime: (o.ctime || '') }); }); }
               items.sort(function(a, b){ return (b.ctime || '').localeCompare(a.ctime || ''); });
               var pending = 0;
               var cards = items.map(function(x){ if(x.t === 'full') return orderCardHtml(x.o); pending++; return orderSummaryCardHtml(x.o); });
-              if(stEl2) stEl2.innerHTML = '共 <b>' + items.length + '</b> 笔订单' + (items.length ? '（点击订单可展开衣物与照片）' : '') + (pending ? ' · ' + pending + ' 笔详情待补抓' : '');
+              if(stEl2) stEl2.innerHTML = '共 <b>' + items.length + '</b> 笔订单' + (items.length ? '（完整详情的订单可点击展开）' : '') + (pending ? ' · ' + pending + ' 笔仅订单信息' : '');
               if(box2){ box2.innerHTML = cards.join(''); bindOrderCards(box2); }
             });
           } else {

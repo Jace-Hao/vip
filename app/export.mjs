@@ -712,15 +712,24 @@ async function main() {
           break;
         }
         if (attempt >= 4) {
-          for (const u of failed) errors.push({ uid: u, error: '多次重试失败' });
-          log(`      （${failed.length} 个会员多次重试仍失败，已跳过；稍后可整体重跑补抓）`);
+          /* 把具体失败会员和接口返回的错误一起打出来：
+             只看「N 个会员失败」无法区分是服务端风控(接口冷却)、单会员数据异常，
+             还是页面回调超时(timeout)，下次排查必看这一行。 */
+          for (const u of failed) {
+            const it = results.find((x) => x && String(x.uid) === String(u));
+            errors.push({ uid: u, error: (it && it.error) || '多次重试失败' });
+          }
+          const detail = errors.slice(-failed.length).map((e) => `${e.uid}:${e.error}`).join('；').slice(0, 220);
+          log(`      （${failed.length} 个会员多次重试仍失败，已跳过：${detail}）`);
+          log('      已抓取的会员会自动续传，稍后重跑只补抓这几位。');
           break;
         }
         /* 整批全失败通常是服务端风控/登录失效的信号：先立刻自检登录态，避免在已触发风控时继续加压 */
         if (failed.length === batch.length) {
           consecFail++;
           restSec = Math.min(REST_MAX_SEC, backoffSeconds(consecFail, REST_BASE_SEC, REST_MAX_SEC));
-          log(`      [重要] 整批 ${failed.length} 个会员全部失败，疑似触发服务端风控（${limiter.usage()}）`);
+          const firstErr = (results.find((x) => x && x.error) || {}).error || '未知错误';
+          log(`      [重要] 整批 ${failed.length} 个会员全部失败（首个错误：${firstErr}），疑似触发服务端风控（${limiter.usage()}）`);
           try {
             const okEarly = await cdp.evaluate('(function(){ try { return !!((localStorage.getItem("code")||"").length); } catch(e){ return true; } })()', 5000);
             if (okEarly === false) {

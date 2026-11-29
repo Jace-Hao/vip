@@ -105,8 +105,8 @@ function computeStaleOrders() {
  *       · 保守口径 myShouldRefetch  → 对拍 shouldRefetch
  *       · 严格口径 myStrictShouldRefetch → 用于验证"保守口径是严格口径的超集"
  * ============================================================ */
-const MY_INFLIGHT = new Set([210, 310, 320]);   /* 严格口径：210/310/320 */
-const MY_FINAL = new Set([330, 340, 101]);
+const MY_INFLIGHT = new Set([210, 310]);        /* 严格口径：210/310；320已配送按店主要求算终态 */
+const MY_FINAL = new Set([320, 330, 340, 101]); /* 320已配送=完成订单，不再重复抓取 */
 
 function myStatusOf(row) {
   if (!row || typeof row !== 'object') return null;
@@ -195,7 +195,7 @@ for (const uid of uids) {
   else { M_other++; if (mOtherSamples.length < 5) mOtherSamples.push({ uid, ws }); }
 }
 console.log('');
-console.log(`  M1（含在途订单 210/310/320 的会员数）= ${M1}`);
+console.log(`  M1（含在途订单 210/310 的会员数）= ${M1}`);
 console.log(`  M2（订单全部为终态 330/340/101 的会员数）= ${M2}`);
 console.log(`  M3（无订单列表的会员数）= ${M3}`);
 console.log(`  M_other（既无在途也非全终态，含 200/220/300 等）= ${M_other}`);
@@ -437,8 +437,8 @@ check('statusMapEqual(null,{}) === true（都视为空）', statusMapEqual(null,
 check('statusMapEqual({a:1},null) === false', statusMapEqual({ a: 1 }, null), false);
 
 /* 常量自检 */
-check('INFLIGHT_WSTATUS 恰为 {210,310,320}', [...INFLIGHT_WSTATUS].sort((a, b) => a - b).join(','), '210,310,320');
-check('FINAL_WSTATUS 恰为 {101,330,340}', [...FINAL_WSTATUS].sort((a, b) => a - b).join(','), '101,330,340');
+check('INFLIGHT_WSTATUS 恰为 {210,310}（320已配送算终态）', [...INFLIGHT_WSTATUS].sort((a, b) => a - b).join(','), '210,310');
+check('FINAL_WSTATUS 恰为 {101,320,330,340}', [...FINAL_WSTATUS].sort((a, b) => a - b).join(','), '101,320,330,340');
 check('INFLIGHT 与 FINAL 无交集', [...INFLIGHT_WSTATUS].some(w => FINAL_WSTATUS.has(w)), false);
 check('我实现的 MY_INFLIGHT 与被测 INFLIGHT_WSTATUS 一致', [...MY_INFLIGHT].join(','), [...INFLIGHT_WSTATUS].join(','));
 check('我实现的 MY_FINAL 与被测 FINAL_WSTATUS 一致', [...MY_FINAL].join(','), [...FINAL_WSTATUS].join(','));

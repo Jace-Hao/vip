@@ -54,6 +54,16 @@ const REST_MAX_SEC = pickNum({ argv: ARGV, arg: 'rest-max', env: 'LAUNDRY_ORDER_
 const FAIL_BASE_SEC = pickNum({ argv: ARGV, arg: 'fail-sec', env: 'LAUNDRY_ORDER_FAIL_SEC', def: 60 });
 const FAIL_MAX_SEC = pickNum({ argv: ARGV, arg: 'fail-max', env: 'LAUNDRY_ORDER_FAIL_MAX', def: 600 });
 
+/* ---------------- 详情抓取范围 ----------------
+   按店主要求：只抓【最近 N 笔】订单的完整详情（衣物/照片/支付），
+   更早的订单只保留列表里已有的订单信息（订单号/状态/金额/时间/架号）。
+   原因：老订单状态多为终态、详情不会再变；逐单抓详情是订单抓取最贵的一步
+   （占全部请求的 94%），限制范围可把每轮耗时从 7.5 小时压到约 3 小时。
+   注意：订单列表本身仍然【全量拉取】，所以所有订单的状态(含 wstatus)都会更新，
+   状态同步不受影响 —— 省掉的只是老订单的 getorderdetail。
+   可用 --detail-limit=N / LAUNDRY_ORDER_DETAIL_LIMIT 调整，0 表示不限制（全抓）。 */
+const DETAIL_LIMIT = pickNum({ argv: ARGV, arg: 'detail-limit', env: 'LAUNDRY_ORDER_DETAIL_LIMIT', def: 10 });
+
 /** 全局限速器：所有对洗衣管家的接口调用都必须先 acquire() */
 const limiter = new RateLimiter({
   name: '订单抓取',
@@ -199,11 +209,11 @@ function statusMapFromRow(row) {
 function statusList(map) {
   return Object.keys(map || {}).map((orderid) => ({ orderid, wstatus: Number(map[orderid]) }));
 }
-/* 基线里是否还有在途订单(210/310/320)：直接用 inflight.mjs 的判定，不自己另写一套 */
+/* 基线里是否还有在途订单(210/310；320已配送算终态)：直接用 inflight.mjs 的判定，不自己另写一套 */
 function statusHasInflight(map) {
   return hasInflightStatus(map);
 }
-/* 基线里在途订单的笔数（210/310/320 各算一笔；状态读不出来的 -1 不算） */
+/* 基线里在途订单的笔数（210/310 各算一笔；320已配送算终态，状态读不出来的 -1 不算） */
 function statusInflightCount(map) {
   return statusList(map).filter((r) => isInflightStatus(Number(r.wstatus))).length;
 }
@@ -378,23 +388,55 @@ async function fetchOrderList(cdp, m) {
   return orders;
 }
 
-async function fetchMemberOrders(cdp, m, rackMap) {
+/* 构造「只要订单信息、不要完整详情」的平铺行：
+   直接把 searchwashorders 列表行摊到订单对象上（含 wstatus/ctime/trmb/sncode）。
+   不能只存 {summary: row} —— optimize_jsonl.mjs 会剥离 summary，状态就丢了。
+   平铺结构是该项目原有的「降级订单」形态（旧版本就有 2113 笔），查询页与
+   statusOf()/computeContentSig() 都已支持，属于复用既有契约。 */
+function summaryOrder(row) {
+  const o = {};
+  for (const k of Object.keys(row || {})) o[k] = row[k];
+  if (o.detail !== undefined) delete o.detail;   /* 明确标记为「无完整详情」 */
+  return o;
+}
+
+async function fetchMemberOrders(cdp, m, rackMap, prevOrders) {
   const orders = await fetchOrderList(cdp, m);
   /* 注入架号 */
   if (rackMap && rackMap.size) {
     for (const o of orders) { const pc = rackMap.get(String(o.orderid)) || o.poscode || ''; if (pc) o.poscode = pc; }
   }
+  /* 上一轮已抓到的完整详情，按订单号索引：老订单沿用旧详情，绝不因本轮不抓而丢失衣物/照片 */
+  const prevDetail = new Map();
+  for (const o of (prevOrders || [])) {
+    if (o && o.orderid != null && o.detail) prevDetail.set(String(o.orderid), o.detail);
+  }
+  /* 订单列表是新→旧排序（实测 300/300 会员均如此），前 N 笔即最近 N 笔 */
+  const fullN = DETAIL_LIMIT > 0 ? Math.min(DETAIL_LIMIT, orders.length) : orders.length;
   const details = [];
   const failedRows = [];
+  const failedPos = new Map();  /* 失败行在 details 里的位置，补抓成功后原位替换（不能追加，否则订单重复） */
   const uid = m.name || m.uid;
-  for (const row of orders) {
+  const degradedOrder = (row) => {
+    const old = prevDetail.get(String(row.orderid));
+    return old ? Object.assign(summaryOrder(row), { detail: old }) : summaryOrder(row);
+  };
+  for (let i = 0; i < orders.length; i++) {
+    const row = orders[i];
+    if (i >= fullN) {
+      /* 老订单：只留订单信息；若上一轮已有完整详情则原样沿用（按最新列表行刷新订单信息字段） */
+      details.push(degradedOrder(row));
+      continue;
+    }
     let ok = false;
     try {
       const r = await callApi(cdp, { act: 'getorderdetail', orderid: row.orderid }, 25000);
       details.push({ orderid: row.orderid, sncode: row.sncode, summary: row, detail: r });
       ok = true;
     } catch (e) {
-      /* 超时/失败不重试，记录后统一进入休息 */
+      /* 超时/失败不重试，先放降级行，下面统一补抓；补到就原位替换 */
+      failedPos.set(String(row.orderid), details.length);
+      details.push(degradedOrder(row));
     }
     if (!ok) failedRows.push(row);
     /* 相邻订单详情的间隔由统一限速器（limiter，最小间隔 + 抖动）保证，此处不再单独 sleep */
@@ -409,7 +451,9 @@ async function fetchMemberOrders(cdp, m, rackMap) {
       let ok = false;
       try {
         const r = await callApi(cdp, { act: 'getorderdetail', orderid: row.orderid }, 25000);
-        details.push({ orderid: row.orderid, sncode: row.sncode, summary: row, detail: r });
+        const pos = failedPos.get(String(row.orderid));
+        if (pos != null) details[pos] = { orderid: row.orderid, sncode: row.sncode, summary: row, detail: r };
+        else details.push({ orderid: row.orderid, sncode: row.sncode, summary: row, detail: r });
         ok = true;
       } catch (e) { /* 超时不重试 */ }
       if (!ok) still.push(row);
@@ -485,13 +529,13 @@ async function runBatch(cdp, sample) {
    注意 memberSig 的 62 个字段里【没有订单状态】，所以只看 memberSig 会漏抓
    「210门店已分拣 → 310已上架」这类状态流转（这正是本次要修的 Bug）。
 
-   状态基线的判定口径（比 inflight.mjs 的 210/310/320 更保守、更安全）：
-     - 全部订单都落在终态(330已自取/340已完成/101已取消) → 状态不会再变 → 0 请求跳过
-     - 只要还有任意一笔订单不在终态（含 200待收衣/210/220清洗中/300待上架/310/320）→ 必须重抓
+   状态基线的判定口径（比 inflight.mjs 的 210/310 更保守、更安全）：
+     - 全部订单都落在终态(320已配送/330已自取/340已完成/101已取消) → 状态不会再变 → 0 请求跳过
+     - 只要还有任意一笔订单不在终态（含 200待收衣/210/220清洗中/300待上架/310）→ 必须重抓
    用"全终态"而不是"非在途"作为跳过条件，是为了不漏掉 200/220/300 这些同样会流转的状态。 */
   const todo = [];
   let skipN = 0, newN = 0, chgN = 0, redoN = 0, pendN = 0, inflightN = 0, noIdxN = 0;
-  let inflightOrders = 0; /* 待刷新的在途订单笔数（210/310/320） */
+  let inflightOrders = 0; /* 待刷新的在途订单笔数（210/310；320已配送算终态） */
   for (const m of picked) {
     const u = String(m.uid);
     if (doneUids.has(u) && incompleteUids.has(u)) { redoN++; todo.push(m); continue; }
@@ -503,7 +547,7 @@ async function runBatch(cdp, sample) {
     if (!statusAllFinal(st)) {                                     /* 还有非终态订单 → 必须重抓 */
       pendN++;
       const inf = statusInflightCount(st);
-      /* inflight.mjs 的在途口径(210/310/320)命中 → 属于"在途"，订单随时会流转 */
+      /* inflight.mjs 的在途口径(210/310)命中 → 属于"在途"，订单随时会流转（320已终态） */
       if (inf || statusHasInflight(st)) { inflightN++; inflightOrders += inf; }
       todo.push(m); continue;
     }
@@ -512,7 +556,7 @@ async function runBatch(cdp, sample) {
   }
   const mode = picked.length >= members.length ? '全量' : '抽样';
   console.log(`  ${mode} ${picked.length} 人（含订单会员共 ${members.length} 人）；数据比对：订单已终态跳过 ${skipN} 人（0 请求），需抓取 ${todo.length} 人（新增 ${newN}、内容有变化 ${chgN}、订单状态待刷新 ${pendN}[其中在途 ${inflightN} 人 / ${inflightOrders} 笔]、无状态基线 ${noIdxN}、补抓失败 ${redoN}）`);
-  /* 请求数估算：每个需抓取的会员 = 1 次 searchwashorders + N 次 getorderdetail（N=该会员订单数）。
+  /* 请求数估算：每个需抓取的会员 = 1 次 searchwashorders + min(N, DETAIL_LIMIT) 次详情。
      跳过的会员 0 请求。基线里能查到订单数的用基线估算，查不到的（新会员）不计入。 */
   let estOrders = 0, estKnown = 0;
   for (const m of todo) {
@@ -520,10 +564,12 @@ async function runBatch(cdp, sample) {
     if (!st) continue;
     const n = Object.keys(st).length;
     if (!n) continue;
-    estOrders += n; estKnown++;
+    estOrders += DETAIL_LIMIT > 0 ? Math.min(n, DETAIL_LIMIT) : n;
+    estKnown++;
   }
   if (estKnown) {
     const estReq = todo.length + estOrders;
+    console.log(`  详情范围：每个会员只抓最近 ${DETAIL_LIMIT || '全部'} 笔订单的完整详情，更早的订单只保留订单信息${DETAIL_LIMIT > 0 ? '（状态仍全量更新）' : ''}`);
     console.log(`  请求数估算：约 ${estReq} 次（searchwashorders ${todo.length} + getorderdetail 约 ${estOrders}；${estKnown} 人按基线订单数估算，其余为新会员无法预估）；跳过的 ${skipN} 人 0 请求`);
   }
   console.log('');  console.log('');
@@ -544,7 +590,10 @@ async function runBatch(cdp, sample) {
     } catch (e) { /* ignore */ }
     const mStart = Date.now();
     let result = null, lastErr = null;
-    try { result = await fetchMemberOrders(cdp, m, rackMap); }
+    /* 带上上一轮的订单：老订单沿用已抓到的详情，避免只抓最近 N 单时丢失衣物/照片。
+       提前取出供下面写盘闸门复用（同一轮同一 uid 只抓一次）。 */
+    const prevRow = lastRowMap.get(uid);
+    try { result = await fetchMemberOrders(cdp, m, rackMap, prevRow && prevRow.orders); }
     catch (e) {
       lastErr = e;
       const waitSec = backoffSeconds(consecutiveFail + 1, FAIL_BASE_SEC, FAIL_MAX_SEC);
@@ -569,7 +618,6 @@ async function runBatch(cdp, sample) {
        所以这里用【订单内容签名】判断：与上一轮存的内容一致 → 不写盘。
        签名由"上一轮已存的那一行"现算得出，所以升级后的第一轮就立即生效。 */
     const contentSig = computeContentSig(result.orders, result.orders.length, memberSig(m));
-    const prevRow = lastRowMap.get(uid);
     const prevSig = prevRow ? computeContentSig(prevRow.orders, prevRow.orderCount, prevRow.sig) : null;
     const contentChanged = !prevSig || prevSig !== contentSig;
 
@@ -678,11 +726,13 @@ async function main() {
   const anyRow = orders[0] || {};
   const member = { uid: Number(UID), name: anyRow.name || '', phone: anyRow.phone || '' };
 
-  /* 2) 逐单详情 */
-  console.log(`  正在抓取 ${orders.length} 笔订单详情 ...`);
+  /* 2) 逐单详情：同样只抓最近 N 笔，更早的订单只留订单信息 */
+  const singleFullN = DETAIL_LIMIT > 0 ? Math.min(DETAIL_LIMIT, orders.length) : orders.length;
+  console.log(`  共 ${orders.length} 笔订单；正在抓取最近 ${singleFullN} 笔的完整详情${orders.length > singleFullN ? `（更早 ${orders.length - singleFullN} 笔只保留订单信息）` : ''} ...`);
   const detailMap = new Map();
   let failCount = 0;
-  for (const row of orders) {
+  for (let i = 0; i < singleFullN; i++) {
+    const row = orders[i];
     const oid = row.orderid;
     let ok = false;
     for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
@@ -712,7 +762,13 @@ async function main() {
     orderCount: orders.length,
     fetchedCount: detailMap.size,
     failCount,
-    orders: orders.map((row) => ({ orderid: row.orderid, sncode: row.sncode, summary: row, detail: detailMap.get(String(row.orderid)) || null })),
+    /* 最近 N 笔带完整详情（{summary,detail}）；更早的订单只平铺订单信息（含 wstatus），
+       避免 optimize_jsonl 剥离 summary 后丢状态，也避免与查询页的降级订单契约不一致。 */
+    orders: orders.map((row, i) => {
+      const d = detailMap.get(String(row.orderid));
+      if (d) return { orderid: row.orderid, sncode: row.sncode, summary: row, detail: d };
+      return i < singleFullN ? { orderid: row.orderid, sncode: row.sncode, summary: row, detail: null } : summaryOrder(row);
+    }),
   };
   const jsonPath = path.join(OUT_DIR, `订单_${member.name || member.uid}_${UID}_${ts}.json`);
   fs.writeFileSync(jsonPath, JSON.stringify(payload), 'utf8');

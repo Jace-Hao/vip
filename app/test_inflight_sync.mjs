@@ -10,7 +10,7 @@
  *
  * 判定口径（与 app/inflight.mjs 一致）：
  *   - 终态 FINAL_WSTATUS = 330已自取 / 340已完成 / 101已取消 → 状态不会再变 → 可跳过。
- *   - 其它一切状态（210门店已分拣 / 310已上架 / 320已配送 等在途态，
+ *   - 其它一切状态（210门店已分拣 / 310已上架 等在途态，
  *     以及 200待收衣 / 220清洗中 / 300待上架 等中间态）都可能继续流转 → 必须重抓。
  *   - 读不出状态码的异常行也按"还会变"处理：宁可多抓一次，也不漏抓一次状态变化。
  *
@@ -64,13 +64,12 @@ console.log('==================================================');
 console.log('   洗衣管家 · 订单状态判定 · 离线自测');
 console.log('==================================================');
 console.log('');
-console.log('【用例 1-3】会员字段没变，但订单仍在途(210/310/320) → 必须重抓');
+console.log('【用例 1-2】会员字段没变，但订单仍在途(210/310) → 必须重抓');
 check('缓存含 wstatus=310（已上架·待取件）',
   shouldRefetch({ memberSigChanged: false, detail: detailWith(310) }), true);
 check('缓存含 wstatus=210（门店已分拣）',
   shouldRefetch({ memberSigChanged: false, detail: detailWith(210) }), true);
-check('缓存含 wstatus=320（已配送）',
-  shouldRefetch({ memberSigChanged: false, detail: detailWith(320) }), true);
+/* 320已配送按店主要求视为完成订单（终态），故不重抓 —— 见用例 4 */
 
 console.log('');
 console.log('【用例 4】会员字段没变，订单全是终态 → 不重抓（状态不会再变）');
@@ -132,7 +131,7 @@ check('与空映射比较 → 不等', statusMapEqual(mapA, {}), false);
 check('两个空映射 → 相等', statusMapEqual({}, {}), true);
 
 console.log('');
-console.log('【补充 1】中间态(200/220/300)也必须重抓 —— 不能只看 210/310/320');
+console.log('【补充 1】中间态(200/220/300)也必须重抓 —— 不能只看 210/310');
 check('wstatus=200（待收衣）→ 需重抓',
   shouldRefetch({ memberSigChanged: false, detail: detailWith(200) }), true);
 check('wstatus=220（清洗中）→ 需重抓',
@@ -151,7 +150,7 @@ check('未知状态码 wstatus=999 → 需重抓',
 
 console.log('');
 console.log('【补充 3】两种口径的分工：hasInflightOrder(严格) vs hasPendingOrder(保守)');
-check('hasInflightOrder 只认 210/310/320：含220 → false',
+check('hasInflightOrder 只认 210/310：含220 → false',
   hasInflightOrder(detailWith(220)), false);
 check('hasPendingOrder 认一切非终态：含220 → true',
   hasPendingOrder(detailWith(220)), true);
@@ -161,13 +160,19 @@ check('hasPendingOrder 全终态(330/340/101) → false',
   hasPendingOrder(detailWith(330, 340, 101)), false);
 
 console.log('');
-console.log('【补充 4】状态码常量自检');
-check('INFLIGHT_WSTATUS 含 210/310/320',
-  [INFLIGHT_WSTATUS.has(210), INFLIGHT_WSTATUS.has(310), INFLIGHT_WSTATUS.has(320)].join(','), 'true,true,true');
-check('INFLIGHT_WSTATUS 不含终态 330/340/101',
-  [INFLIGHT_WSTATUS.has(330), INFLIGHT_WSTATUS.has(340), INFLIGHT_WSTATUS.has(101)].join(','), 'false,false,false');
-check('FINAL_WSTATUS 含 330/340/101',
-  [FINAL_WSTATUS.has(330), FINAL_WSTATUS.has(340), FINAL_WSTATUS.has(101)].join(','), 'true,true,true');
+console.log('【补充 4】状态码常量自检（320已配送=终态）');
+check('INFLIGHT_WSTATUS 含 210/310',
+  [INFLIGHT_WSTATUS.has(210), INFLIGHT_WSTATUS.has(310)].join(','), 'true,true');
+check('INFLIGHT_WSTATUS 不含终态 320/330/340/101',
+  [INFLIGHT_WSTATUS.has(320), INFLIGHT_WSTATUS.has(330), INFLIGHT_WSTATUS.has(340), INFLIGHT_WSTATUS.has(101)].join(','), 'false,false,false,false');
+check('FINAL_WSTATUS 含 320/330/340/101',
+  [FINAL_WSTATUS.has(320), FINAL_WSTATUS.has(330), FINAL_WSTATUS.has(340), FINAL_WSTATUS.has(101)].join(','), 'true,true,true,true');
+check('320已配送 → 不重抓（终态，不再重复抓取）',
+  shouldRefetch({ memberSigChanged: false, detail: detailWith(320) }), false);
+check('320+在途310 混合 → 仍需重抓（310会变）',
+  shouldRefetch({ memberSigChanged: false, detail: detailWith(320, 310) }), true);
+check('全终态含320(320/330/340/101) → 不重抓',
+  shouldRefetch({ memberSigChanged: false, detail: detailWith(320, 330, 340, 101) }), false);
 
 console.log('');
 console.log('【补充 5】状态映射层面的判定（fetch_orders.mjs 用）');
