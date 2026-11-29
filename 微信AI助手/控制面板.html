@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>微信AI助手 · 控制台</title>
+<style>
+:root{
+  --bg-page:#F7F8FA; --card:#FFFFFF; --bg-dark:#0F1725;
+  --primary:#3E7CC0; --primary-deep:#2E629B; --green:#329B6D; --coral:#FC5C3C; --amber:#F4A325;
+  --text-strong:#0F1725; --text-body:#3D4A5C; --text-sub:#8A94A6; --stroke:#E3E8F0;
+  --shadow:0 1px 2px rgba(15,23,37,.06), 0 2px 8px rgba(15,23,37,.06);
+  --font-sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-page);color:var(--text-body);font-family:var(--font-sans);font-size:14px;line-height:1.6}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 20px 30px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+header .logo{width:36px;height:36px;border-radius:9px;background:var(--bg-dark);display:flex;align-items:center;justify-content:center;font-size:18px}
+header h1{font-size:18px;color:var(--text-strong)}
+.pill{margin-left:auto;font-size:12px;padding:4px 12px;border-radius:999px;background:#EEF3F9;color:var(--primary-deep)}
+.pill.ok{background:#E7F4EE;color:var(--green)} .pill.bad{background:#FDECE8;color:var(--coral)} .pill.warn{background:#FDF5E3;color:#9A6B12}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--stroke);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+section h2{font-size:14px;color:var(--text-strong);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+section h2 .tag{font-size:11px;font-weight:400;color:var(--text-sub)}
+.kv{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}
+.kv .item .k{font-size:11px;color:var(--text-sub)}
+.kv .item .v{font-size:19px;font-weight:600;color:var(--text-strong)}
+.kv .item .v small{font-size:11px;font-weight:400;color:var(--text-sub)}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;cursor:pointer;font-family:var(--font-sans)}
+.btn:hover{background:var(--primary-deep)}
+.btn.ghost{background:#fff;color:var(--primary);border:1px solid var(--primary)}
+.btn.danger{background:var(--coral)}
+.btn.danger:hover{background:#e04a2c}
+.btn.green{background:var(--green)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.mono{font-family:Consolas,monospace;font-size:12px}
+.urlbox{background:var(--bg-dark);color:#CFE0F2;border-radius:8px;padding:9px 12px;font-family:Consolas,monospace;font-size:12px;word-break:break-all;margin:8px 0;display:flex;gap:8px;align-items:center}
+.urlbox span{flex:1}
+.muted{color:var(--text-sub);font-size:12px}
+.cfgrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--stroke);font-size:13px}
+.cfgrow:last-child{border-bottom:none}
+.cfgrow .lb{width:110px;color:var(--text-sub);font-size:12px;flex:none}
+.cfgrow .val{flex:1;font-family:Consolas,monospace;font-size:12px;word-break:break-all;color:var(--text-strong)}
+pre#logBox{background:var(--bg-dark);color:#B9C8DC;border-radius:10px;padding:12px;height:220px;overflow:auto;font-family:Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--bg-dark);color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;display:none;z-index:99}
+.gate{position:fixed;inset:0;background:rgba(15,23,37,.75);display:flex;align-items:center;justify-content:center;z-index:100}
+.gate .box{background:#fff;border-radius:14px;padding:28px;width:340px;box-shadow:0 8px 40px rgba(0,0,0,.3)}
+.gate h3{color:var(--text-strong);font-size:16px;margin-bottom:6px}
+.gate input{width:100%;padding:9px 10px;border:1px solid var(--stroke);border-radius:8px;margin:12px 0;font-size:13px}
+.hint{background:#FFF8EC;border:1px solid #F5DFA8;color:#8A6116;border-radius:8px;padding:9px 12px;font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="gate" id="tokenGate" style="display:none">
+  <div class="box">
+    <h3>🔒 输入管理口令</h3>
+    <div class="muted">启动服务时黑色窗口有显示；也可在 data\config.json 里查看 adminToken</div>
+    <input type="password" id="gateInput" placeholder="管理口令" onkeydown="if(event.key==='Enter')saveToken()">
+    <button class="btn" style="width:100%" onclick="saveToken()">进入控制台</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <header>
+    <div class="logo">💬</div>
+    <h1>微信AI助手 · 桌面控制台</h1>
+    <span class="pill" id="svcPill">检测中…</span>
+  </header>
+
+  <div class="grid">
+    <section>
+      <h2>🖥 服务控制 <span class="tag">Node 服务 · 端口 8792</span></h2>
+      <div class="kv">
+        <div class="item"><div class="k">会员</div><div class="v" id="stMembers">—</div></div>
+        <div class="item"><div class="k">订单</div><div class="v" id="stOrders">—</div></div>
+        <div class="item"><div class="k">微信绑定</div><div class="v" id="stBindings">—</div></div>
+        <div class="item"><div class="k">数据时间</div><div class="v" id="stDataTime" style="font-size:13px">—</div></div>
+      </div>
+      <div class="btnrow">
+        <button class="btn ghost" onclick="openAdmin()">🌐 打开管理页</button>
+        <button class="btn" onclick="restartSvc()">🔄 重启服务</button>
+        <button class="btn danger" onclick="stopSvc()">⏹ 停止服务</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>🌐 公网隧道 <span class="tag">微信服务器通过它找到你</span></h2>
+      <div class="muted" id="tunnelStatus">检测中…</div>
+      <div class="urlbox"><span id="tunnelUrl">—</span><button class="btn ghost sm" style="padding:3px 9px;font-size:12px" onclick="copyText(document.getElementById('tunnelUrl').textContent)">复制</button></div>
+      <div class="btnrow">
+        <button class="btn green" onclick="tunnelStart()">▶ 启动隧道</button>
+        <button class="btn danger" onclick="tunnelStop()">⏹ 停止隧道</button>
+      </div>
+      <div class="hint">⚠️ 免费隧道<b>每启动一次换一个域名</b>，换了就要回微信后台重新提交服务器配置。想永久固定 <b>ai.xqyjzxy.xyz</b>？按《使用文档》「固定域名」一节操作（需先注册域名并托管到 Cloudflare）。</div>
+    </section>
+  </div>
+
+  <section style="margin-bottom:12px">
+    <h2>🔑 微信后台服务器配置（当前生效值，原样粘贴）</h2>
+    <div class="cfgrow"><span class="lb">服务器URL</span><span class="val" id="cfgUrl">—</span><button class="btn ghost sm" style="padding:3px 9px;font-size:12px" onclick="copyText(document.getElementById('cfgUrl').textContent)">复制</button></div>
+    <div class="cfgrow"><span class="lb">Token</span><span class="val" id="cfgToken">—</span><button class="btn ghost sm" style="padding:3px 9px;font-size:12px" onclick="copyText(document.getElementById('cfgToken').textContent)">复制</button></div>
+    <div class="cfgrow"><span class="lb">EncodingAESKey</span><span class="val" id="cfgAes">—</span><button class="btn ghost sm" style="padding:3px 9px;font-size:12px" onclick="copyText(document.getElementById('cfgAes').textContent)">复制</button></div>
+    <div class="muted" style="margin-top:8px">URL 末尾必须带 <b>/wechat</b>；Token 与 EncodingAESKey 必须和后台一致；改过后在后台「提交」。</div>
+  </section>
+
+  <section>
+    <h2>📋 实时日志 <span class="tag">最近 150 行 · 完整日志在 data\server.log</span></h2>
+    <pre id="logBox">加载中…</pre>
+    <div class="btnrow" style="margin-top:10px">
+      <button class="btn ghost" onclick="openDir('docs')">📄 打开工具目录</button>
+      <button class="btn ghost" onclick="openDir('data')">📁 打开数据目录</button>
+      <button class="btn ghost" onclick="openDir('root')">🗂 打开项目根目录</button>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let TOKEN = localStorage.getItem('wxai_admin_token') || '';
+const $ = id => document.getElementById(id);
+if (!TOKEN) $('tokenGate').style.display = 'flex';
+function saveToken(){ TOKEN = $('gateInput').value.trim(); if(!TOKEN) return; localStorage.setItem('wxai_admin_token', TOKEN); $('tokenGate').style.display='none'; refresh(); }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',2000); }
+async function api(path, opts={}){
+  try {
+    const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-Admin-Token':TOKEN}});
+    return await r.json();
+  } catch(e){ return {ok:false, error:'服务无响应'}; }
+}
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function refresh(){
+  if(!TOKEN) return;
+  const j = await api('/api/status');
+  if(!j.ok){ $('svcPill').textContent='● 已停止'; $('svcPill').className='pill bad'; return; }
+  $('svcPill').textContent='● 运行中'; $('svcPill').className='pill ok';
+  $('stMembers').textContent = j.data.members ?? '—';
+  $('stOrders').textContent = j.data.orders ?? '—';
+  $('stBindings').textContent = j.data.bindingCount ?? '—';
+  $('stDataTime').textContent = j.data.loadedAt ? new Date(j.data.loadedAt).toLocaleString('zh-CN',{hour12:false}) : '—';
+
+  // 隧道
+  if (j.publicUrl) {
+    $('tunnelStatus').innerHTML = '<span style="color:var(--green)">● 运行中</span> · 微信可访问';
+    $('tunnelUrl').textContent = j.publicUrl;
+  } else {
+    $('tunnelStatus').innerHTML = '<span style="color:var(--coral)">● 未运行</span> · 微信将无法推送消息';
+    $('tunnelUrl').textContent = '（未启动）';
+  }
+
+  // 配置
+  const c = await api('/api/config');
+  if (c.ok) {
+    $('cfgUrl').textContent = j.publicUrl || '（隧道未启动）';
+    $('cfgToken').textContent = c.wechat.token || '（未设置）';
+    $('cfgAes').textContent = c.wechat.aesKey || '（未设置）';
+  }
+
+  // 日志
+  const l = await api('/api/logs');
+  if (l.ok) {
+    const box = $('logBox');
+    const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    box.textContent = (l.lines||[]).join('\n') || '（暂无日志）';
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+}
+function copyText(t){ if(!t || t.startsWith('（')){ toast('无可复制内容'); return; } navigator.clipboard.writeText(t).then(()=>toast('已复制')); }
+function openAdmin(){ window.open('/admin','_blank'); }
+async function restartSvc(){
+  if(!confirm('确认重启服务？重启约需 5 秒，期间微信消息会无响应。')) return;
+  const j = await api('/api/service/restart', {method:'POST'});
+  toast(j.ok ? '正在重启，请稍候…' : ('失败：'+(j.error||'')));
+  if(j.ok) setTimeout(()=>location.reload(), 6000);
+}
+async function stopSvc(){
+  if(!confirm('确认停止服务？停止后微信客服将全部不可用，需重新运行「启动.cmd」或「控制窗口.cmd」。')) return;
+  const j = await api('/api/service/stop', {method:'POST'});
+  toast(j.ok ? '服务已停止' : ('失败：'+(j.error||'')));
+  setTimeout(refresh, 1500);
+}
+async function tunnelStart(){
+  const j = await api('/api/tunnel/start', {method:'POST'});
+  toast(j.msg || j.error || '');
+  setTimeout(refresh, 5000);
+}
+async function tunnelStop(){
+  if(!confirm('确认停止隧道？停止期间微信服务器无法访问本服务，客户收不到回复。')) return;
+  const j = await api('/api/tunnel/stop', {method:'POST'});
+  toast(j.msg || j.error || '');
+  setTimeout(refresh, 1500);
+}
+async function openDir(dir){
+  await api('/api/open', {method:'POST', body: JSON.stringify({dir})});
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

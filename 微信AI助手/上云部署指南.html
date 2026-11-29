@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>上云部署指南 · 微信AI助手</title>
+<style>
+  :root{
+    --bg:#F7F8FA; --card:#FFFFFF; --ink:#0F1725; --sub:#5B6B7F; --line:#E3E8EF;
+    --blue:#3E7CC0; --blue-d:#2F66A8; --blue-bg:#EDF4FB;
+    --amber:#B4761A; --amber-bg:#FBF3E4; --green:#2E7D4F; --green-bg:#EAF5EE;
+    --red:#B3402F; --red-bg:#FBECEA;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; background:var(--bg); color:var(--ink); line-height:1.75; font-size:15px}
+  .wrap{max-width:880px; margin:0 auto; padding:32px 20px 80px}
+  header.hero{background:linear-gradient(135deg,#2F66A8,#3E7CC0); color:#fff; border-radius:16px; padding:36px 32px; margin-bottom:28px}
+  header.hero .tag{display:inline-block; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.35); border-radius:999px; padding:2px 14px; font-size:13px; margin-bottom:14px}
+  header.hero h1{font-size:26px; font-weight:600; margin-bottom:10px}
+  header.hero p{opacity:.92; font-size:14.5px; max-width:640px}
+  .meta{display:flex; flex-wrap:wrap; gap:10px; margin-top:18px}
+  .meta span{background:rgba(255,255,255,.14); border-radius:8px; padding:4px 12px; font-size:13px}
+  h2.sec{font-size:19px; font-weight:600; margin:38px 0 14px; padding-left:12px; border-left:4px solid var(--blue)}
+  h3{font-size:16px; font-weight:600; margin:22px 0 8px}
+  p{margin:8px 0}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px 24px; margin:14px 0}
+  .step{display:flex; gap:16px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin:14px 0}
+  .step .no{flex:0 0 40px; height:40px; border-radius:50%; background:var(--blue); color:#fff; font-weight:600; font-size:17px; display:flex; align-items:center; justify-content:center; margin-top:2px}
+  .step .bd{flex:1; min-width:0}
+  .step h3{margin-top:0}
+  .step .dur{font-size:12.5px; color:var(--sub); font-weight:400; margin-left:8px}
+  ol,ul{padding-left:22px; margin:6px 0}
+  li{margin:4px 0}
+  code,kbd{font-family:Consolas,"Courier New",monospace; background:#EEF2F7; border:1px solid var(--line); border-radius:5px; padding:1px 6px; font-size:13.5px; color:#0C447C; word-break:break-all}
+  .tip{border-radius:10px; padding:12px 16px; margin:12px 0; font-size:14px}
+  .tip b{font-weight:600}
+  .tip.blue{background:var(--blue-bg); border:1px solid #C7DCF2; color:#14406E}
+  .tip.amber{background:var(--amber-bg); border:1px solid #F0DFC0; color:#6B4A0E}
+  .tip.red{background:var(--red-bg); border:1px solid #F2CFC9; color:#7C2B1E}
+  .tip.green{background:var(--green-bg); border:1px solid #CBE5D5; color:#1F5A39}
+  table{width:100%; border-collapse:collapse; margin:12px 0; font-size:13.5px; background:#fff}
+  th{background:#EFF3F8; text-align:left; padding:8px 10px; border:1px solid var(--line); font-weight:600; white-space:nowrap}
+  td{padding:8px 10px; border:1px solid var(--line); vertical-align:top}
+  td code{background:#F3F6FA}
+  .copybox{position:relative; background:#0F1725; color:#D7E3F2; border-radius:10px; padding:14px 16px; font-family:Consolas,monospace; font-size:13px; line-height:1.7; white-space:pre; overflow-x:auto; margin:10px 0}
+  .copybox .lbl{position:absolute; top:8px; right:10px; font-size:11.5px; color:#8FA6C0; font-family:sans-serif}
+  .btn{display:inline-block; background:var(--blue); color:#fff; border:none; border-radius:8px; padding:7px 18px; font-size:13.5px; cursor:pointer}
+  .btn:hover{background:var(--blue-d)}
+  details{border:1px solid var(--line); border-radius:10px; background:#fff; margin:8px 0; padding:0}
+  summary{cursor:pointer; padding:12px 16px; font-weight:600; font-size:14.5px; list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"▸ "; color:var(--blue)}
+  details[open] summary::before{content:"▾ "}
+  details .ans{padding:0 16px 14px; font-size:14px; color:#33475E}
+  .route{display:flex; flex-wrap:wrap; gap:8px; margin:14px 0}
+  .route .r{flex:1 1 120px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:12.8px; text-align:center; color:var(--sub)}
+  .route .r b{display:block; color:var(--ink); font-size:13.5px}
+  .route .arr{align-self:center; color:#B6C2D2; font-weight:600}
+  .check{list-style:none; padding-left:0}
+  .check li{padding-left:30px; position:relative; margin:7px 0}
+  .check li::before{content:""; position:absolute; left:2px; top:7px; width:14px; height:14px; border:2px solid var(--blue); border-radius:4px}
+  a{color:var(--blue)}
+  .foot{margin-top:44px; padding-top:18px; border-top:1px solid var(--line); color:var(--sub); font-size:13px; text-align:center}
+  @media print{ body{background:#fff} .step,.card,details{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <span class="tag">微信AI助手 · 腾讯云托管部署</span>
+  <h1>上云部署指南</h1>
+  <p>把「星期衣洗衣管家 · 微信服务号AI助手」从本地电脑搬到腾讯云托管：7×24 稳定运行、自带 HTTPS 域名、无需隧道、电脑关机也不影响客户查询。全程约 10 步，跟着做即可，每一步都有点击路径和要填的内容。</p>
+  <div class="meta">
+    <span>⏱ 预计耗时 1～2 小时（主要是实名认证等待）</span>
+    <span>💰 按量计费，最小规格常驻约几十元/月</span>
+    <span>🔒 数据存在你自己账号的私有存储桶</span>
+  </div>
+</header>
+
+<div class="tip blue">
+  <b>开始前请确认：</b>① 你有一个腾讯云账号（没有就现场注册，见第 1 步）；② 你是公众号管理员（或绑定了管理员身份的微信）；③ 本机的「导出结果」文件夹里有最新的会员数据（先跑一次「导出会员数据(含详情)」更稳妥）。本地服务可以继续开着，上云完成并验证通过前，两边互不影响。
+</div>
+
+<h2 class="sec">总体路线</h2>
+<div class="route">
+  <div class="r"><b>1 注册实名</b>腾讯云账号</div><span class="arr">→</span>
+  <div class="r"><b>2 开通环境</b>云开发+云托管</div><span class="arr">→</span>
+  <div class="r"><b>3 建存储桶</b>COS 放数据</div><span class="arr">→</span>
+  <div class="r"><b>4 建密钥</b>SecretId/Key</div><span class="arr">→</span>
+  <div class="r"><b>5 打包代码</b>一键生成 zip</div><span class="arr">→</span>
+  <div class="r"><b>6 部署上线</b>传包+环境变量</div><span class="arr">→</span>
+  <div class="r"><b>7 改公众号</b>URL 指向云端</div><span class="arr">→</span>
+  <div class="r"><b>8 上传数据</b>一键同步</div><span class="arr">→</span>
+  <div class="r"><b>9 真机测试</b>完整走一遍</div><span class="arr">→</span>
+  <div class="r"><b>10 日常使用</b>导出后传一下</div>
+</div>
+
+<!-- ============ 第 1 步 ============ -->
+<h2 class="sec">第一步：注册腾讯云并实名认证</h2>
+<div class="step">
+  <div class="no">1</div>
+  <div class="bd">
+    <h3>注册账号<span class="dur">约 10 分钟</span></h3>
+    <ol>
+      <li>浏览器打开 <a href="https://cloud.tencent.com/register" target="_blank">cloud.tencent.com/register</a>，用手机号注册腾讯云账号。</li>
+      <li>注册后按提示完成<b>实名认证</b>：个人用户选「个人」，用微信扫码做人脸识别，通常几分钟通过；如果选企业则需要营业执照。认证通过前无法开通云资源。</li>
+    </ol>
+    <div class="tip amber"><b>提示：</b>实名信息只是开通云资源用，与公众号认证无关，也不会对外展示。已有腾讯云账号（比如买过域名/服务器）的直接登录，跳过本步。</div>
+  </div>
+</div>
+
+<!-- ============ 第 2 步 ============ -->
+<h2 class="sec">第二步：开通云开发环境（云托管）</h2>
+<div class="step">
+  <div class="no">2</div>
+  <div class="bd">
+    <h3>新建云开发环境<span class="dur">约 5 分钟</span></h3>
+    <ol>
+      <li>登录后打开 <a href="https://console.cloud.tencent.com/tcb" target="_blank">云开发控制台</a>（console.cloud.tencent.com/tcb）。</li>
+      <li>点击<b>「新建环境」</b>，填写：环境名称随便起（如 <code>xqy-laundry</code>），<b>计费方式选「按量计费」</b>（不用不收费），版本选默认。</li>
+      <li>创建完成后，进入环境，在左侧菜单找到<b>「云托管」</b>（有的版本叫 CloudBase Run），确认云托管已开通（首次进入按提示一键开通，免费）。</li>
+      <li>把页面上的<b>环境 ID</b>（形如 <code>xqy-laundry-3g1a2b4c5d6e</code>）复制下来，第 6 步备用。</li>
+    </ol>
+    <div class="tip blue"><b>说明：</b>「微信云托管」和这里的「云托管」是同一个产品。你也可以用微信扫码打开 <a href="https://cloud.weixin.qq.com" target="_blank">cloud.weixin.qq.com</a> 选择你的服务号进入，两边环境互通。本指南统一用腾讯云控制台，一个账号走完全程。</div>
+  </div>
+</div>
+
+<!-- ============ 第 3 步 ============ -->
+<h2 class="sec">第三步：创建 COS 存储桶（存放会员数据）</h2>
+<div class="step">
+  <div class="no">3</div>
+  <div class="bd">
+    <h3>新建存储桶<span class="dur">约 3 分钟</span></h3>
+    <ol>
+      <li>打开 <a href="https://console.cloud.tencent.com/cos" target="_blank">对象存储控制台</a>（console.cloud.tencent.com/cos）。</li>
+      <li>点<b>「创建存储桶」</b>，填写：
+        <ul>
+          <li>名称：自取，如 <code>xqylaundry-1250000000</code>（全局唯一，不能用中文）</li>
+          <li><b>地域：必须和第 2 步的云开发环境同地域</b>（比如环境在广州就选广州）——同地域内网传输，快且不计流量费</li>
+          <li>访问权限：<b>私有读写</b>（客户数据，绝不能选公共读）</li>
+        </ul>
+      </li>
+      <li>创建后，在桶列表里记下<b>桶名称</b>和<b>地域代码</b>（广州 = <code>ap-guangzhou</code>，上海 = <code>ap-shanghai</code>，北京 = <code>ap-beijing</code>）。</li>
+    </ol>
+    <div class="tip amber"><b>存多少数据：</b>会员+订单文件约 200～500MB，远低于收费门槛，存储费每月约几分钱。</div>
+  </div>
+</div>
+
+<!-- ============ 第 4 步 ============ -->
+<h2 class="sec">第四步：创建 API 密钥（SecretId / SecretKey）</h2>
+<div class="step">
+  <div class="no">4</div>
+  <div class="bd">
+    <h3>新建密钥<span class="dur">约 3 分钟</span></h3>
+    <ol>
+      <li>打开 <a href="https://console.cloud.tencent.com/cam" target="_blank">访问管理 CAM</a> → 左侧<b>「访问密钥」</b>→「API 密钥管理」→ <b>「新建密钥」</b>。</li>
+      <li>创建成功后，页面会显示 <b>SecretId</b>（以 <code>AKID</code> 开头）和 <b>SecretKey</b>（一长串随机字符）。<b>立刻复制保存到便签</b>——SecretKey 只显示这一次，关掉页面就看不到了。</li>
+    </ol>
+    <div class="tip red"><b>安全提醒：</b>这对密钥等于你腾讯云的门钥匙，不要发给任何人、不要截图外传。万一泄露，回本页面「禁用」再重新建一对即可。</div>
+  </div>
+</div>
+
+<!-- ============ 第 5 步 ============ -->
+<h2 class="sec">第五步：打包部署代码</h2>
+<div class="step">
+  <div class="no">5</div>
+  <div class="bd">
+    <h3>一键打包<span class="dur">约 1 分钟</span></h3>
+    <ol>
+      <li>打开文件夹 <code>E:\软件开发\洗衣管家会员导出\微信AI助手</code>。</li>
+      <li>双击 <b><code>打包上传代码.cmd</code></b>，黑窗闪过几秒后，同目录下会生成 <b><code>部署包.zip</code></b>。</li>
+      <li>看到「打包完成」字样即可，按任意键关闭窗口。</li>
+    </ol>
+    <div class="tip blue"><b>包里是什么：</b>服务端代码 + Dockerfile + 依赖清单（约 35KB），会员数据不在包里——数据走第 8 步单独上传，以后更新数据不用重新部署代码。</div>
+  </div>
+</div>
+
+<!-- ============ 第 6 步 ============ -->
+<h2 class="sec">第六步：部署到云托管（核心步骤）</h2>
+<div class="step">
+  <div class="no">6</div>
+  <div class="bd">
+    <h3>新建服务并上传代码包<span class="dur">约 10 分钟（含构建等待）</span></h3>
+    <ol>
+      <li>回到<a href="https://console.cloud.tencent.com/tcb" target="_blank">云开发控制台</a> → 你的环境 → <b>云托管</b> → <b>「新建服务」</b>：
+        <ul>
+          <li>服务名称：<code>xqy-wechat-ai</code></li>
+          <li>其余（网络、镜像仓库、日志）保持默认，点确定。</li>
+        </ul>
+      </li>
+      <li>进入刚建好的服务 → <b>「新建版本」</b>：
+        <ul>
+          <li><b>上传方式：选「上传代码包」</b>，上传第 5 步得到的 <code>部署包.zip</code></li>
+          <li><b>监听端口：80</b></li>
+          <li>Dockerfile 名称：<code>Dockerfile</code>（默认即可）</li>
+          <li>流量策略：开启 100% 流量</li>
+        </ul>
+      </li>
+      <li><b>自动缩扩容配置</b>（很重要，决定费用和响应速度）：
+        <ul>
+          <li>CPU：0.5 核，内存：1GB</li>
+          <li><b>最小实例数：1</b>（常驻一个实例，避免客户第一条消息赶上冷启动）</li>
+          <li><b>最大实例数：1</b>（单实例足够，且多实例会导致数据加载不一致）</li>
+        </ul>
+      </li>
+      <li><b>环境变量</b>（高级配置里，逐条添加，见下方对照表）——这是把「本地配置」搬上云的关键。</li>
+      <li>点<b>「确定」</b>开始构建，等 1～3 分钟显示「发布成功」。</li>
+    </ol>
+
+    <h3>环境变量对照表（照此填写）</h3>
+    <p>微信相关的值不用手打：打开本地管理页 <code>http://127.0.0.1:8792/admin</code>，用「当前生效配置」区域的复制按钮逐个复制。</p>
+    <table>
+      <tr><th>变量名</th><th>填什么</th><th>值从哪里来</th></tr>
+      <tr><td><code>DATA_MODE</code></td><td><code>cloud</code></td><td>固定值，告诉服务以云端模式运行</td></tr>
+      <tr><td><code>COS_BUCKET</code></td><td>你的桶名称</td><td>第 3 步创建时起的名字</td></tr>
+      <tr><td><code>COS_REGION</code></td><td><code>ap-guangzhou</code></td><td>第 3 步桶的地域代码（广州就是这个，其他地域见控制台）</td></tr>
+      <tr><td><code>COS_SECRET_ID</code></td><td>AKID 开头那串</td><td>第 4 步保存的便签</td></tr>
+      <tr><td><code>COS_SECRET_KEY</code></td><td>一长串随机字符</td><td>第 4 步保存的便签</td></tr>
+      <tr><td><code>WX_APPID</code></td><td>wxc5... 开头</td><td>本地管理页「当前生效配置」复制</td></tr>
+      <tr><td><code>WX_APPSECRET</code></td><td>32 位字符</td><td>同上</td></tr>
+      <tr><td><code>WX_TOKEN</code></td><td>如 <code>xingqiyi</code></td><td>同上（必须和公众号后台的 Token 一致）</td></tr>
+      <tr><td><code>WX_AESKEY</code></td><td>43 位字符</td><td>同上（必须和公众号后台的 EncodingAESKey 一致）</td></tr>
+      <tr><td><code>ADMIN_TOKEN</code></td><td>自己设一个复杂口令</td><td>自定，管理页登录用，建议 16 位以上字母数字混合</td></tr>
+      <tr><td><code>SHOP_NAME</code></td><td>星期衣精致洗衣</td><td>店铺名，欢迎语里用</td></tr>
+      <tr><td><code>SHOP_PHONE</code></td><td>客服电话</td><td>转人工时告诉客户</td></tr>
+      <tr><td><code>AI_ENABLED</code></td><td><code>false</code></td><td>可选。想启用大模型闲聊再填 <code>true</code> 并配下面三项</td></tr>
+      <tr><td><code>AI_BASEURL</code> / <code>AI_APIKEY</code> / <code>AI_MODEL</code></td><td>如 DeepSeek 三件套</td><td>可选，与本地管理页的 AI 配置相同</td></tr>
+    </table>
+    <div class="tip amber"><b>注意：</b>环境变量填错不会立即报错，会在第 8、9 步暴露出来。密钥类变量在控制台是加密显示的，填完看不到完整值属正常。</div>
+  </div>
+</div>
+
+<!-- ============ 第 7 步 ============ -->
+<h2 class="sec">第七步：把公众号服务器地址改成云端域名</h2>
+<div class="step">
+  <div class="no">7</div>
+  <div class="bd">
+    <h3>修改服务器配置<span class="dur">约 5 分钟</span></h3>
+    <ol>
+      <li>在云托管服务详情页，找到<b>默认域名</b>（形如 <code>https://xqy-wechat-ai-1234567.gz.sh.run.tcloudbase.com</code>），复制备用。</li>
+      <li>打开 <a href="https://mp.weixin.qq.com" target="_blank">微信公众平台</a>（用公众号管理员微信扫码）→ 左侧「设置与开发」→「基本配置」→ 找到<b>服务器配置</b>卡片 → 点「修改」。</li>
+      <li>填写：
+        <ul>
+          <li><b>服务器 URL：</b><code>https://你的云托管域名/wechat</code>（<b>末尾必须带 /wechat</b>，这是消息接入口）</li>
+          <li><b>Token：</b>和第 6 步的 <code>WX_TOKEN</code> 保持一致</li>
+          <li><b>EncodingAESKey：</b>和第 6 步的 <code>WX_AESKEY</code> 保持一致（点「随机生成」旁的手动输入框粘贴）</li>
+          <li><b>消息加解密模式：</b>选<b>「安全模式」</b></li>
+        </ul>
+      </li>
+      <li>点「提交」，再点「启用」。</li>
+      <li>如果公众号后台设过 <b>IP 白名单</b>（基本配置页里），<b>先清空</b>——云托管出口 IP 不固定，留着会导致 access_token 获取失败。</li>
+    </ol>
+    <div class="tip red"><b>最容易栽的三点：</b>① URL 漏写 <code>/wechat</code>；② Token / AESKey 和云上环境变量不一致（本地和云端必须用同一套）；③ 白名单没清。任一项不对，提交时就会报「token 校验失败」。</div>
+  </div>
+</div>
+
+<!-- ============ 第 8 步 ============ -->
+<h2 class="sec">第八步：上传会员数据到云端</h2>
+<div class="step">
+  <div class="no">8</div>
+  <div class="bd">
+    <h3>一键同步<span class="dur">5～15 分钟（看网速）</span></h3>
+    <ol>
+      <li>确认本机刚跑过导出（<code>导出结果</code> 里有最新的 <code>会员导出_*.json</code>、<code>会员详情_*.json</code> 和 <code>订单数据\.orders_results.jsonl</code>）。</li>
+      <li>双击 <b><code>上传数据到腾讯云.cmd</code></b>。</li>
+      <li><b>首次运行</b>会要两个信息：云端域名（第 7 步复制的那个）和管理口令（第 6 步设的 <code>ADMIN_TOKEN</code>）。输入后自动保存，以后不再问。</li>
+      <li>脚本会自动挑最新的 3 个文件依次上传，订单文件约 200MB，进度条走完前别关窗。</li>
+      <li>看到三个「[成功]」和「全部上传成功」即完成——<b>云端会自动加载新数据，无需其他操作</b>。</li>
+    </ol>
+    <div class="tip blue"><b>以后每次更新数据：</b>本地跑完导出 → 双击同一个脚本 → 等成功。会员在微信里立刻就能查到新订单。</div>
+  </div>
+</div>
+
+<!-- ============ 第 9 步 ============ -->
+<h2 class="sec">第九步：真机测试</h2>
+<div class="step">
+  <div class="no">9</div>
+  <div class="bd">
+    <h3>完整走一遍<span class="dur">约 5 分钟</span></h3>
+    <ul class="check">
+      <li>用自己的微信<b>关注服务号</b>，应收到欢迎语（出现店铺名 = 云端环境变量生效）。</li>
+      <li>发送一个<b>已注册会员的手机号</b>，应回复「绑定成功」并带余额。</li>
+      <li>发送「订单」——列出最近 5 笔订单（状态、金额、时间）。</li>
+      <li>发送「余额」「我的信息」「帮助」「人工」逐一确认。</li>
+      <li>直接发一个<b>订单号</b>（水洗条码上的数字），应能反查状态。</li>
+      <li>换一个没绑定的微信发「订单」，应引导先发手机号。</li>
+      <li>浏览器打开 <code>https://你的云域名/admin</code>，输入 ADMIN_TOKEN，能看到会员数/订单数/绑定数/最近对话。</li>
+    </ul>
+    <div class="tip green"><b>全部通过 = 上云成功。</b>此时可以停掉本地服务（双击「停止.cmd」），cloudflared 隧道也可以关了。建议本地再留观几天，确认稳定后再彻底切换。</div>
+  </div>
+</div>
+
+<!-- ============ 第 10 步 ============ -->
+<h2 class="sec">第十步：日常使用与维护</h2>
+<div class="step">
+  <div class="no">10</div>
+  <div class="bd">
+    <h3>以后就这样用</h3>
+    <ul>
+      <li><b>更新数据：</b>本地导出 → 双击「上传数据到腾讯云.cmd」。就这一步。</li>
+      <li><b>看运行情况：</b>云开发控制台 → 云托管 → 你的服务 → 「日志」页，实时看消息处理记录；或直接开云端 /admin 管理页。</li>
+      <li><b>客户绑定会不会丢：</b>不会。绑定表存在 COS，容器重启自动恢复。</li>
+      <li><b>改代码/配置：</b>改完本地文件后重新「打包上传代码.cmd」→ 控制台「新建版本」上传同名 zip → 发布。发布期间有几十秒收不到消息，避开营业时间。</li>
+      <li><b>想回退到本地：</b>公众号后台 URL 改回原来的地址即可，数据两边独立，随时切。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 费用 ============ -->
+<h2 class="sec">费用说明（心里有数）</h2>
+<div class="card">
+  <table>
+    <tr><th>项目</th><th>计费方式</th><th>预估</th></tr>
+    <tr><td>云托管实例</td><td>按 CPU/内存/时长，精确到 100 毫秒</td><td>1 个 0.5 核 1GB 实例常驻，每月约几十元</td></tr>
+    <tr><td>COS 存储</td><td>按实际容量</td><td>约 0.5GB，每月几分钱</td></tr>
+    <tr><td>COS 流量</td><td>外网流量计费；同地域内网免费</td><td>上传下载都走内网，基本为 0</td></tr>
+    <tr><td>云开发环境</td><td>按量计费，有免费额度</td><td>基础用量在免费额度内</td></tr>
+  </table>
+  <p style="font-size:13px;color:var(--sub)">以上为量级参考，准确价格以腾讯云官网价格页和账单为准。想更省：把最小实例数设为 0（闲置时自动停止，但客户第一条消息可能等 1～3 秒冷启动，洗衣店场景建议保持 1）。</p>
+</div>
+
+<!-- ============ FAQ ============ -->
+<h2 class="sec">常见问题（按出现频率排序）</h2>
+<details><summary>公众号后台提交服务器配置时报「token 校验失败」</summary>
+<div class="ans">三查：① URL 末尾是否带了 <code>/wechat</code>；② Token / EncodingAESKey 是否和云上环境变量 <code>WX_TOKEN</code> / <code>WX_AESKEY</code> <b>完全一致</b>（去本地管理页「当前生效配置」逐字比对）；③ 服务是否发布成功、域名能否打开（浏览器访问 <code>https://域名/wechat</code> 应返回 signature error，能返回就说明服务活着）。</div></details>
+<details><summary>客户发消息没反应 / 一直回复「系统初始化中」</summary>
+<div class="ans">说明云端还没拿到数据：跑一遍「上传数据到腾讯云.cmd」，等三个「[成功]」。若上传失败，按脚本末尾的排查清单检查域名、口令和网络。</div></details>
+<details><summary>上传脚本提示「HTTP 000」或连接失败</summary>
+<div class="ans">① 域名是否复制完整（含 https://，结尾不带斜杠）；② 云托管服务是否「发布成功」且在运行；③ 电脑网络是否正常。<b>重新配置方法：</b>删掉 <code>微信AI助手\data\cloud.conf</code>，重跑脚本重新输入。</div></details>
+<details><summary>本地导出后，微信里查到的还是旧订单</summary>
+<div class="ans">上传脚本要显示三个「[成功]」才算完成；订单文件最大，最后上传，它的成功才会触发云端重新加载。只成功了一半就关窗，重跑一次即可。</div></details>
+<details><summary>管理页打不开 / 提示口令错误</summary>
+<div class="ans">云端管理页是 <code>https://你的云域名/admin</code>，口令用第 6 步设的 <code>ADMIN_TOKEN</code>（不是本地那个随机口令）。忘了就改不了，只能去控制台环境变量里重置再发新版本。</div></details>
+<details><summary>容器重启后，客户的手机号绑定还在吗？</summary>
+<div class="ans">在。绑定表每次变动都会写回 COS，重启自动恢复。正在进行的多轮对话上下文会丢（无实际影响，客户重发一次即可）。</div></details>
+<details><summary>数据放在腾讯云安全吗？</summary>
+<div class="ans">存储桶是<b>私有读写</b>，只有持密钥的服务能访问；数据在你自己账号下，腾讯云无权查看内容。介意客户资料上云的话，就继续用本地+隧道方案，功能完全一样。</div></details>
+<details><summary>想让 AI 闲聊也更聪明</summary>
+<div class="ans">在环境变量里加 <code>AI_ENABLED=true</code> 和 DeepSeek（或其他 OpenAI 兼容接口）的 <code>AI_BASEURL</code> / <code>AI_APIKEY</code> / <code>AI_MODEL</code>，发新版本。数据类回复永远走本地模板，AI 只负责意图分类和闲聊，不会编造余额订单。</div></details>
+
+<div class="tip blue" style="margin-top:24px"><b>卡住了？</b>把控制台页面的报错截图、或「上传数据到腾讯云.cmd」黑窗里的最后几行，直接发给 WorkBuddy，按报错定位即可。常见问题上面都覆盖了，剩下的多与密钥/域名不一致有关。</div>
+
+<div class="foot">微信AI助手 · 上云部署指南 · 生成于 2026-10-19<br>配套文件：Dockerfile / package.json / lib/cloudsync.mjs / 打包上传代码.cmd / 上传数据到腾讯云.cmd</div>
+</div>
+</body>
+</html>

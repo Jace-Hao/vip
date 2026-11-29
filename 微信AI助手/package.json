@@ -1,0 +1,13 @@
+{
+  "name": "xqy-wechat-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "星期衣精致洗衣 · 微信服务号AI助手（会员/订单自助查询）",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "cos-nodejs-sdk-v5": "^2.12.0"
+  }
+}

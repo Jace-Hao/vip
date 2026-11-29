@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>洗衣管家会员导出工具 · 最终交付文档 v1.19</title>
+<style>
+  :root{
+    --paper:#f6f7f4; --card:#fff; --ink:#1d241c; --sub:#596158; --muted:#7c8478;
+    --line:#e2e5dc; --accent:#6b5518; --accent-soft:#f4eedc; --ok:#267a4e; --bad:#b4453c;
+    --sans:"Microsoft YaHei","微软雅黑","PingFang SC",sans-serif;
+    --mono:Consolas,"Courier New",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.75 var(--sans)}
+  .page{max-width:1020px;margin:0 auto;padding:44px 30px 80px}
+  header{border-bottom:2px solid var(--ink);padding-bottom:24px;margin-bottom:26px}
+  .kicker{font:11px/1 var(--mono);letter-spacing:.18em;color:var(--accent);text-transform:uppercase}
+  h1{font-size:30px;line-height:1.3;margin:14px 0 8px;letter-spacing:-.3px}
+  .lede{color:var(--sub);font-size:15.5px;margin:0;max-width:760px}
+  .badge{display:inline-block;margin-top:14px;background:var(--accent-soft);color:var(--accent);border:1px solid #e5d9b4;border-radius:999px;padding:4px 14px;font-size:12.5px;font-weight:700}
+  h2{font-size:19px;margin:34px 0 12px;padding-left:12px;border-left:4px solid var(--accent)}
+  h3{font-size:15px;margin:20px 0 8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin:14px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:14px 0}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+  .kpi .k{font-size:12.5px;color:var(--sub)}
+  .kpi .v{font-size:24px;font-weight:800;line-height:1.35;color:var(--accent)}
+  .kpi .d{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;background:var(--card);margin:10px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+  th{background:#f0f2ec;font-weight:700;white-space:nowrap}
+  code{background:#f0f2ec;border-radius:5px;padding:1px 6px;font:12.5px var(--mono);color:var(--accent)}
+  ol,ul{margin:8px 0;padding-left:22px}
+  li{margin:6px 0}
+  .ok{color:var(--ok);font-weight:700}
+  .warn{background:#fff8e8;border:1px solid #ebd9a8;border-radius:10px;padding:14px 18px;margin:14px 0;color:#6a5418}
+  .foot{margin-top:40px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  @media print{body{background:#fff}.page{padding:0}h2{break-after:avoid}table,.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="kicker">Delivery Note / Final Release</div>
+  <h1>洗衣管家会员导出工具 · 最终交付文档</h1>
+  <p class="lede">从洗衣管家只读抓取会员、订单与查询页数据，配套定时同步与本地操作台。本版聚焦订单状态同步与抓取效率，界面与交付文档一并定稿。</p>
+  <span class="badge">v1.19 · 2026-11-29 · 洗衣管家 6.1.x 实测通过</span>
+</header>
+
+<h2>一、本版交付了什么</h2>
+<div class="grid">
+  <div class="kpi"><div class="k">订单状态同步</div><div class="v">全量</div><div class="d">订单列表每轮全量拉取，状态变化逐笔写回</div></div>
+  <div class="kpi"><div class="k">完整详情范围</div><div class="v">最近 10 笔</div><div class="d">更早订单只留订单信息，老详情沿用不丢</div></div>
+  <div class="kpi"><div class="k">全量耗时</div><div class="v">约 3.2 小时</div><div class="d">原约 7.5 小时，请求数 14590 → 6203</div></div>
+  <div class="kpi"><div class="k">验证样本</div><div class="v">70 人</div><div class="d">20 人老订单样本 + 50 人状态同步抽查</div></div>
+</div>
+
+<div class="card">
+  <h3>三项关键改动</h3>
+  <ol>
+    <li><strong>320 已配送视为完成订单</strong>：与 330 已自取、340 已完成、101 已取消同为终态；全终态会员直接跳过，0 请求。之前这些会员每轮都被重抓。</li>
+    <li><strong>修复「已上架不同步」</strong>：会员字段签名之外，新增轻量订单状态索引（<code>.order_status_index.json</code>），即使会员资料没变，只要订单还有非终态状态（如 210/310）就会重抓并写回新状态。</li>
+    <li><strong>只抓最近 10 笔完整详情</strong>：订单列表仍全量同步状态；第 11 笔起只保存订单信息（订单号/状态/金额/时间/架号，状态平铺保留 <code>wstatus</code>）。以前抓过的衣物/照片继续沿用，查询页用摘要卡展示。</li>
+  </ol>
+</div>
+
+<h2>二、交付文件清单</h2>
+<table>
+  <tr><th>文件 / 入口</th><th>用途</th></tr>
+  <tr><td><code>导出会员数据.cmd</code></td><td>日常入口：常规 9 列 + 全量 62 列，几秒完成</td></tr>
+  <tr><td><code>导出会员数据(含详情).cmd</code></td><td>完整入口：加会员详情、卡券、订单信息，增量与断点续传</td></tr>
+  <tr><td><code>导出会员数据(含详情)-慢速续传.cmd</code></td><td>白天被限流后补抓：约 5 秒/会员、每 50 位休息 1 分钟</td></tr>
+  <tr><td><code>打开订单抓取操作台.cmd</code> / <code>操作页面.html</code></td><td>订单抓取操作台：开始/暂停/进度/日志/定时同步/定时关机（v1.19 界面重做）</td></tr>
+  <tr><td><code>打开会员查询页面.cmd</code> / <code>查询页面/</code></td><td>离线查询台：搜索、筛选、订单详情、卡券、订单号反查</td></tr>
+  <tr><td><code>打开控制中心.cmd</code> / <code>控制中心.html</code></td><td>总控入口：服务、自启、隧道、快捷导出</td></tr>
+  <tr><td><code>app/export.mjs</code></td><td>会员导出与详情增量（memberSig 签名比对）</td></tr>
+  <tr><td><code>app/fetch_orders.mjs</code></td><td>订单抓取：<code>--detail-limit=10</code>、状态索引、写盘闸门、断点续传</td></tr>
+  <tr><td><code>app/inflight.mjs</code></td><td>状态口径共享模块：210/310 在途，320/330/340/101 终态</td></tr>
+  <tr><td><code>app/orders_server.mjs</code></td><td>操作台本地服务（127.0.0.1:8791，含定时/关机/清理）</td></tr>
+  <tr><td><code>app/test_*.mjs</code>、<code>app/qa_verify_inflight.mjs</code></td><td>离线回归测试，零第三方依赖</td></tr>
+  <tr><td><code>readme.md</code> / <code>使用说明.html</code> / <code>开发交接文档.md</code></td><td>功能速览 / 门店操作手册 / 开发交接细节</td></tr>
+</table>
+
+<h2>三、日常使用流程</h2>
+<div class="card">
+  <ol>
+    <li>确认洗衣管家已打开并登录；若提示调试端口不可用，双击 <code>以调试模式启动洗衣管家.cmd</code>。</li>
+    <li>日常查会员：双击 <code>导出会员数据.cmd</code>，几秒完成，导出后自动刷新查询页。</li>
+    <li>跑订单：双击 <code>打开订单抓取操作台.cmd</code> → 点「开始抓取」；页面可关闭，服务在后台继续；完成后点「刷新查询页数据」。</li>
+    <li>白天出现接口超时/限流：停掉抓取，双击 <code>导出会员数据(含详情)-慢速续传.cmd</code> 补抓会员详情，已抓好的自动跳过。</li>
+    <li>查看结果：双击 <code>打开会员查询页面.cmd</code>。最近 10 笔订单可展开衣物、照片、支付；更早订单显示摘要卡与中文状态。</li>
+  </ol>
+</div>
+
+<h2>四、验证记录（均可复现）</h2>
+<table>
+  <tr><th>项目</th><th>结果</th></tr>
+  <tr><td>语法检查 / 模块加载 / 查询页脚本</td><td class="ok">6/6 通过</td></tr>
+  <tr><td>订单状态判定回归 <code>test_inflight_sync.mjs</code></td><td class="ok">67/67 通过</td></tr>
+  <tr><td>QA 交叉验证 <code>qa_verify_inflight.mjs</code></td><td class="ok">81/81 通过</td></tr>
+  <tr><td>详情范围 <code>test_detail_limit.mjs</code></td><td class="ok">24/24 通过</td></tr>
+  <tr><td>20 人老订单样本（1935 笔历史订单）</td><td class="ok">20/20 成功；309 项校验通过，老详情全部沿用，抹掉详情的 3 笔保留状态并正常显示摘要卡</td></tr>
+  <tr><td>50 人状态同步抽查（从 738 位会重抓会员中均匀抽取）</td><td class="ok">50/50 成功；48 笔状态流转：210→330 23 笔、210→310 14 笔、310→330 10 笔、310→320 1 笔；无丢失/重复，均已写盘</td></tr>
+</table>
+
+<h2>五、维护提示</h2>
+<div class="warn">
+  <strong>批处理编码铁律：</strong>项目内 <code>.cmd</code> 必须是 <strong>GBK 编码 + CRLF 换行</strong>，且不要使用 <code>chcp 65001</code>。UTF-8 + chcp 65001 会偶发触发 cmd.exe 多字节解析缺陷，导致某行静默不执行。修改后按 <code>使用文档.md</code> 中的转换命令重新转码。
+</div>
+<div class="card">
+  <ul>
+    <li><strong>状态口径只改一处</strong>：终态/在途定义集中在 <code>app/inflight.mjs</code>，导出与订单抓取共用；不要在两个脚本里各写一套。</li>
+    <li><strong>「只要订单信息」必须平铺字段</strong>：不能存成 <code>{summary: row}</code>，因为 <code>optimize_jsonl.mjs</code> 会剥离 summary，状态会丢。</li>
+    <li><strong>不要手动删除点开头的数据文件</strong>：<code>.orders_results.jsonl</code>、<code>.order_status_index.json</code>、<code>.detail_cache.json</code> 是续传与增量基线。</li>
+    <li><strong>改服务端代码后</strong>：依次运行 <code>node app/test_inflight_sync.mjs</code>、<code>node app/qa_verify_inflight.mjs</code>、<code>node app/test_detail_limit.mjs</code>，全部通过再更新。</li>
+    <li><strong>微信AI助手回归</strong>：<code>微信AI助手/test_local.mjs</code> 无需额外数据（25/25）；<code>test_cloud_sim.mjs</code> 要求 <code>导出结果/</code> 里已有一份<strong>完整</strong> <code>会员详情_*.json</code>（1000+ 人）。若只有少量详情（例如用 <code>--deep-limit=1</code> 生成），会有 4 项规模断言失败（27/31），属测试数据不足，不是代码回归。</li>
+    <li><strong>仓库</strong>：<code>https://github.com/Jace-Hao/vip</code>（main）。客户数据、密钥、绑定与对话记录均在 <code>.gitignore</code>，不入库。</li>
+  </ul>
+</div>
+
+<h2>六、安全边界</h2>
+<div class="card">
+  <ul>
+    <li>全程只读：只调用洗衣管家自身查询接口，不写软件数据、不模拟界面点击。</li>
+    <li>导出文件含客户姓名、电话、地址等个人信息，仅限门店内部使用，不要随意外发。</li>
+    <li>微信AI助手的服务号密钥、客户绑定表、对话记录保存在 <code>微信AI助手/data/</code>，已忽略，不随仓库分发。</li>
+  </ul>
+</div>
+
+<div class="foot">
+  <span>洗衣管家会员导出工具 · v1.19 · 2026-11-29</span>
+  <span>文档位置：E:\软件开发\洗衣管家会员导出\交付文档.html（可直接打印）</span>
+</div>
+
+</div>
+</body>
+</html>

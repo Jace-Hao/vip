@@ -6,141 +6,233 @@
 <title>会员订单抓取 · 操作台</title>
 <style>
   :root{
-    --ink:#1c2430; --sub:#5b6675; --line:#e2e6ee; --bg:#f4f6fb; --card:#fff;
-    --brand:#2b54a8; --brand2:#3b6fd4; --ok:#1f8a4c; --warn:#b7791f; --bad:#c94f4f;
-    --accent:#e8720c;
+    --ink:#172033; --sub:#64708a; --muted:#8b95a9; --line:#e4e9f2;
+    --bg:#f5f7fb; --card:#ffffff; --soft:#f8fafd;
+    --brand:#2c5cc5; --brand-2:#4878dd; --brand-soft:#eaf0ff;
+    --ok:#1a8a58; --warn:#b27720; --bad:#cf4b4b; --good-bg:#e9f7ef;
+    --radius:16px; --shadow:0 8px 28px rgba(28,42,74,.07);
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 "Microsoft YaHei","微软雅黑",sans-serif}
-  .wrap{max-width:980px;margin:0 auto;padding:26px 20px 60px}
-  header h1{margin:0;font-size:21px;letter-spacing:.5px}
-  header .sub{color:var(--sub);font-size:13px;margin-top:2px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-top:16px;box-shadow:0 3px 12px rgba(31,42,68,.05)}
-  .phase{font-size:26px;font-weight:800;letter-spacing:1px}
-  .phase.run{color:var(--brand)} .phase.done{color:var(--ok)} .phase.pause{color:var(--warn)} .phase.fail{color:var(--bad)}
-  .phase-sub{color:var(--sub);font-size:13px;margin-top:2px}
-  .bar{height:14px;background:#e8edf6;border-radius:999px;overflow:hidden;margin:14px 0 6px}
-  .bar i{display:block;height:100%;background:linear-gradient(90deg,#2b54a8,#3b6fd4);border-radius:999px;transition:width .4s}
-  .bar-text{font-size:12.5px;color:var(--sub);font-variant-numeric:tabular-nums}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:16px}
-  .stat{background:#f7f9fd;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
-  .stat .k{color:var(--sub);font-size:12px}
-  .stat .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
-  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-  button{border:0;border-radius:10px;padding:11px 26px;font-size:15px;font-weight:700;cursor:pointer;transition:.15s;font-family:inherit}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 "Microsoft YaHei","微软雅黑",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  button,input,select{font-family:inherit}
+  button{cursor:pointer}
   button:disabled{opacity:.45;cursor:not-allowed}
-  #btnStart{background:var(--brand);color:#fff} #btnStart:hover:not(:disabled){background:#3b6fd4}
-  #btnPause{background:#fff;color:var(--bad);border:2px solid var(--bad)} #btnPause:hover:not(:disabled){background:#fdecec}
-  .btn2{background:#fff;color:var(--brand-ink,#2b54a8);border:1px solid var(--line);padding:9px 18px;font-size:13.5px;font-weight:600}
-  .btn2:hover{border-color:var(--brand);color:var(--brand)}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-  .chip{background:#eef3fc;border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:12.5px;color:#42536f}
-  .chip b{color:var(--brand-ink)}
-  .chip.bad{background:#fdecec;border-color:#f3caca;color:var(--bad)}
-  .logcard{background:#101826;border-radius:12px;margin-top:16px;overflow:hidden}
-  .log-head{padding:9px 16px;color:#9fb0cc;font-size:12.5px;border-bottom:1px solid #233150;display:flex;justify-content:space-between}
-  pre#log{margin:0;padding:14px 16px;color:#c8d6ee;font:12px/1.75 Consolas,"Courier New",monospace;max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all}
-  .help{color:var(--sub);font-size:13px}
-  .help li{margin:4px 0}
-  .off{background:#fff;border:1px solid var(--line);border-radius:12px;padding:30px;margin-top:20px;text-align:center;color:var(--sub)}
-  .off code{background:#eef3fc;border-radius:6px;padding:2px 8px;color:var(--brand-ink)}
-  .blink{animation:bl 1.2s infinite}
-  @keyframes bl{50%{opacity:.35}}
+
+  /* 顶栏 */
+  .topbar{background:var(--card);border-bottom:1px solid var(--line);padding:0 28px;height:66px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .brand .mark{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;flex:none}
+  .brand h1{margin:0;font-size:17px;letter-spacing:.2px;white-space:nowrap}
+  .brand .tag{font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .topnav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .navbtn{border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:9px;padding:7px 13px;font-size:12.5px;font-weight:600;transition:.15s}
+  .navbtn:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+
+  .wrap{max-width:1240px;margin:0 auto;padding:22px 24px 64px}
+  .banner{border-radius:12px;padding:12px 18px;margin-bottom:18px;display:flex;align-items:center;gap:12px;font-weight:700}
+  .banner.danger{background:#fdeeee;border:1px solid #f2cccc;color:var(--bad)}
+  .banner span{flex:1}
+
+  .layout{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(310px,1fr);gap:18px;align-items:start}
+  @media(max-width:980px){.layout{grid-template-columns:1fr}}
+  .col{display:flex;flex-direction:column;gap:18px;min-width:0}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 24px}
+  .card h2{margin:0;font-size:15px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:9px}
+  .card h2::before{content:"";width:4px;height:15px;border-radius:3px;background:var(--brand);flex:none}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .hint{font-size:12.5px;color:var(--sub)}
+
+  /* 主状态卡 */
+  .hero{background:linear-gradient(160deg,#ffffff 0%,#f7faff 100%);padding:26px 28px}
+  .hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .phase{font-size:27px;font-weight:800;letter-spacing:.4px;line-height:1.25}
+  .phase.run{color:var(--brand)} .phase.done{color:var(--ok)} .phase.pause{color:var(--warn)} .phase.fail{color:var(--bad)}
+  .phase-sub{color:var(--sub);font-size:13px;margin-top:5px}
+  .live{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;background:var(--brand-soft);color:var(--brand)}
+  .live i{width:7px;height:7px;border-radius:50%;background:var(--brand)}
+  .live.off{background:#f0f2f6;color:var(--muted)} .live.off i{background:var(--muted)}
+  .live.blink i{animation:bl 1.2s infinite}
+  @keyframes bl{50%{opacity:.25}}
+  .bar{height:11px;background:#e8edf7;border-radius:999px;overflow:hidden;margin:20px 0 7px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2));border-radius:999px;transition:width .45s}
+  .bar-text{font-size:12.5px;color:var(--sub);font-variant-numeric:tabular-nums;min-height:20px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin-top:18px}
+  .stat{background:var(--soft);border:1px solid var(--line);border-radius:11px;padding:11px 14px}
+  .stat .k{color:var(--sub);font-size:12px}
+  .stat .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:1px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .chip{background:var(--brand-soft);border:1px solid #d9e3fb;border-radius:999px;padding:4px 12px;font-size:12px;color:#3d5787}
+  .chip b{color:var(--brand)}
+  .chip.bad{background:#fdeeee;border-color:#f3cccc;color:var(--bad)}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+  .btn{border:0;border-radius:10px;padding:11px 22px;font-size:14px;font-weight:700;transition:.15s}
+  .btn.primary{background:var(--brand);color:#fff} .btn.primary:hover:not(:disabled){background:var(--brand-2)}
+  .btn.danger{background:#fff;color:var(--bad);border:1.5px solid var(--bad)} .btn.danger:hover:not(:disabled){background:#fdeeee}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)} .btn.ghost:hover{border-color:var(--brand);color:var(--brand)}
+
+  /* 数据口径卡 */
+  .spec{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:620px){.spec{grid-template-columns:1fr}}
+  .spec-item{border:1px solid var(--line);border-radius:12px;padding:13px 15px;background:var(--soft)}
+  .spec-item .n{font:700 11px/1 var(--mono,Consolas,monospace);color:var(--brand);letter-spacing:.08em}
+  .spec-item .t{font-weight:700;font-size:13px;margin:7px 0 3px}
+  .spec-item .d{font-size:12px;color:var(--sub);line-height:1.6}
+
+  /* 设置卡 */
+  .field{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .field label{display:inline-flex;align-items:center;gap:6px;color:var(--sub);font-size:13px}
+  .field input[type=checkbox]{width:16px;height:16px;accent-color:var(--brand)}
+  .field input[type=time],.field input[type=number],.field select{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff;color:var(--ink);font-size:13px}
+  .field input[type=number]{width:72px}
+  .state{font-size:12px;color:var(--brand);background:var(--brand-soft);border-radius:999px;padding:3px 10px;font-weight:700}
+  .note{font-size:12.5px;color:var(--sub);margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+
+  /* 日志 */
+  .logcard{background:#111a2b;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .log-head{padding:10px 18px;color:#9fb3d4;font-size:12.5px;border-bottom:1px solid #253354;display:flex;justify-content:space-between;align-items:center}
+  .log-head b{color:#dce6f8;font-size:13px}
+  pre#log{margin:0;padding:15px 18px;color:#c9d7ef;font:12px/1.75 Consolas,"Courier New",monospace;max-height:330px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+
+  .guide{margin:0;padding-left:18px;color:var(--sub);font-size:13px}
+  .guide li{margin:7px 0;padding-left:2px}
+  .guide strong{color:var(--ink)}
+  code{background:#eef2fa;border-radius:5px;padding:1px 6px;color:var(--brand);font-size:12px}
+
+  .toast{position:fixed;right:24px;bottom:24px;background:#172033;color:#fff;border-radius:10px;padding:11px 18px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
+  footer{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div id="shutdownBanner" style="display:none;background:#fdecec;border:1px solid #f3caca;border-radius:12px;padding:12px 18px;margin-top:16px;color:#c94f4f;font-weight:700;align-items:center;gap:12px">
-    <span id="shutdownText" style="flex:1"></span>
-    <button class="btn2" id="btnCancelShutdown" style="color:#c94f4f;border-color:#f3caca">取消关机</button>
-  </div>
-  <header>
-    <h1>会员订单数据抓取 · 操作台</h1>
-    <div class="sub">从洗衣管家抓取全部会员的订单详情（衣物 / 照片 / 支付 / 状态）· 全程只读 · 断点续传</div>
-  </header>
 
-  <div class="card" id="statusCard">
-    <div class="phase" id="phase">连接中…</div>
-    <div class="phase-sub" id="phaseSub">—</div>
-    <div class="bar"><i id="barFill" style="width:0%"></i></div>
-    <div class="bar-text" id="barText">—</div>
-    <div class="grid" id="stats"></div>
-    <div class="chips" id="chips"></div>
-    <div class="actions">
-      <button id="btnStart">开始抓取</button>
-      <button id="btnPause" disabled>暂停</button>
-      <button class="btn2" id="btnRebuild">刷新查询页数据</button>
-      <button class="btn2" id="btnCleanup">清理过时数据</button>
-      <button class="btn2" id="btnViewer">打开查询页面</button><button class="btn2" id="btnHome">控制中心</button>
-      <button class="btn2" id="btnFolder">打开数据文件夹</button>
+<div class="topbar">
+  <div class="brand">
+    <div class="mark">洗</div>
+    <div>
+      <h1>会员订单抓取 · 操作台</h1>
+      <div class="tag">洗衣管家数据工具 / v1.19</div>
     </div>
   </div>
-
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
-      <strong style="font-size:15.5px">⏰ 定时同步</strong>
-      <span class="help" id="schedState">读取中…</span>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:12px">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="schEnabled"> 启用定时同步</label>
-      <label style="display:flex;align-items:center;gap:6px">频率
-        <select id="schMode" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:14px;background:#fff">
-          <option value="daily">每天一次</option>
-          <option value="hourly">每小时一次</option>
-        </select>
-      </label>
-      <label id="schTimeWrap" style="display:flex;align-items:center;gap:6px">时间 <input type="time" id="schTime" value="23:00" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:14px"></label>
-      <label id="schMinuteWrap" style="display:none;align-items:center;gap:6px">每时 <input type="number" id="schMinute" min="0" max="59" step="1" value="0" style="width:64px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:14px"> 分</label>
-      <label id="schShutdownWrap" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="schShutdown"> 同步完成后自动关机</label>
-      <button class="btn2" id="btnSaveSched">保存设置</button>
-    </div>
-    <div class="help" style="margin-top:10px">
-      到点自动执行「会员详情增量 + 全部订单抓取」，完成后自动刷新查询页数据；若洗衣管家未开启或未开调试端口，会自动以调试模式重启软件。
-      <span id="schModeHelp"></span>
-    </div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
-      <strong style="font-size:15.5px">⏌ 定时关机</strong>
-      <span class="help" id="sdState">读取中…</span>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:12px">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="sdEnabled"> 启用定时关机</label>
-      <label style="display:flex;align-items:center;gap:6px">时间 <input type="time" id="sdTime" value="23:30" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:14px;background:#fff"></label>
-      <button class="btn2" id="btnSaveSd">保存设置</button>
-    </div>
-    <div class="help" style="margin-top:10px">
-      与上方「定时同步」相互独立：每天到点直接关机，不管有没有安排同步。到点前 2 分钟页面顶部会出现红色提示条，点「取消关机」即可中止本次（当天不会再自动关）。
-      若到点时正在同步/导出，会自动顺延到数据任务结束后再关，不会打断抓取；电脑当时处于关机状态则本次跳过，次日同一时间再来。
-    </div>
-  </div>
-
-  <div class="logcard">
-    <div class="log-head"><span>运行日志（实时）</span><span id="logMeta"></span></div>
-    <pre id="log">—</pre>
-  </div>
-
-  <div class="card help">
-    <strong>使用说明</strong>
-    <ul>
-      <li>点击<strong>开始抓取</strong>：自动先更新会员详情（增量），再抓取全部订单（约 1911 位会员 / 1.76 万单）。</li>
-      <li>点击<strong>暂停</strong>：停止抓取进程，<strong>已抓数据全部保留</strong>；再次点击开始会从中断处自动续传。</li>
-      <li>抓取期间请保持洗衣管家开启并已登录；本页面可以关闭，服务在后台继续运行（地址 <code>http://127.0.0.1:8791</code>）。</li>
-      <li>全部完成后：双击「打开会员查询页面.cmd」即可在查询台中查看所有会员的完整订单。</li>
-      <li>若提示调试端口不可用：请完全退出洗衣管家，双击工具目录里的「以调试模式启动洗衣管家.cmd」后再开始。</li>
-      <li><strong>定时同步</strong>：在上方选择频率（每天一次或每小时一次）并保存，到点自动执行「会员详情增量 + 订单抓取」并刷新查询页；每小时模式若上次没跑完会自动补上本次。每天模式可勾选「同步完成后自动关机」实现夜间全自动（抓取→刷新查询页→关机）；每小时模式不支持自动关机。</li>
-      <li><strong>定时关机</strong>：可单独设置每天的关机时间（与定时同步无关，没开同步也会到点关机）。到点前 2 分钟顶部弹出红色提示条，点「取消关机」可中止；若到点时正在抓取/导出，会顺延到数据任务结束后再关，不会打断同步；电脑当时关着则本次跳过，次日再来。</li>
-      <li><strong>自动清理</strong>：每次抓取完成或服务启动时，自动把导出/抓取文件<strong>保留最近 2 次</strong>，更早的移入回收站（可找回）；被占用的文件会自动跳过。</li>
-    </ul>
+  <div class="topnav">
+    <button class="navbtn" id="btnHome">控制中心</button>
+    <button class="navbtn" id="btnViewer">查询页面</button>
+    <button class="navbtn" id="btnFolder">数据文件夹</button>
   </div>
 </div>
+
+<div class="wrap">
+  <div class="banner danger" id="shutdownBanner" style="display:none">
+    <span id="shutdownText"></span>
+    <button class="btn ghost" id="btnCancelShutdown" style="color:var(--bad);border-color:#f3cccc">取消关机</button>
+  </div>
+
+  <div class="layout">
+    <!-- 左：状态 + 日志 -->
+    <div class="col">
+      <section class="card hero">
+        <div class="hero-top">
+          <div>
+            <div class="phase" id="phase">连接中…</div>
+            <div class="phase-sub" id="phaseSub">—</div>
+          </div>
+          <span class="live off" id="livePill"><i></i><span id="liveText">未运行</span></span>
+        </div>
+        <div class="bar"><i id="barFill" style="width:0%"></i></div>
+        <div class="bar-text" id="barText">—</div>
+        <div class="stats" id="stats"></div>
+        <div class="chips" id="chips"></div>
+        <div class="actions">
+          <button class="btn primary" id="btnStart">开始抓取</button>
+          <button class="btn danger" id="btnPause" disabled>暂停</button>
+          <button class="btn ghost" id="btnRebuild">刷新查询页数据</button>
+          <button class="btn ghost" id="btnCleanup">清理过时数据</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>本轮数据口径</h2><span class="hint">最新抓取策略 · 已同步到查询页</span></div>
+        <div class="spec">
+          <div class="spec-item">
+            <div class="n">01 / DETAIL</div>
+            <div class="t">最近 10 笔抓完整详情</div>
+            <div class="d">衣物明细、照片、支付记录逐单抓取；更早的订单只保留订单信息，查询页显示摘要卡片。老订单已有详情会沿用，不会丢照片。</div>
+          </div>
+          <div class="spec-item">
+            <div class="n">02 / STATUS</div>
+            <div class="t">订单状态全量同步</div>
+            <div class="d">订单列表每次全量拉取，状态变化（如 210 分拣 → 310 上架 → 330 自取）都会写回；会员资料没变也会刷新状态。</div>
+          </div>
+          <div class="spec-item">
+            <div class="n">03 / FINAL</div>
+            <div class="t">已配送算完成订单</div>
+            <div class="d">320 已配送与 330 已自取、340 已完成、101 已取消同等视为终态，不会每轮重复抓取，全量耗时明显下降。</div>
+          </div>
+        </div>
+        <div class="note">白天接口若出现超时或风控，双击 <code>导出会员数据(含详情)-慢速续传.cmd</code>：约 5 秒/会员、每 50 位休息 1 分钟，已抓好的自动跳过，只补抓剩下的会员详情。</div>
+      </section>
+
+      <div class="logcard">
+        <div class="log-head"><b>运行日志（实时）</b><span id="logMeta">—</span></div>
+        <pre id="log">—</pre>
+      </div>
+    </div>
+
+    <!-- 右：定时与说明 -->
+    <div class="col">
+      <section class="card">
+        <div class="card-head"><h2>定时同步</h2><span class="state" id="schedState">读取中…</span></div>
+        <div class="field">
+          <label><input type="checkbox" id="schEnabled"> 启用定时同步</label>
+          <label>频率
+            <select id="schMode">
+              <option value="daily">每天一次</option>
+              <option value="hourly">每小时一次</option>
+            </select>
+          </label>
+        </div>
+        <div class="field" style="margin-top:12px">
+          <label id="schTimeWrap">时间 <input type="time" id="schTime" value="23:00"></label>
+          <label id="schMinuteWrap" style="display:none">每时 <input type="number" id="schMinute" min="0" max="59" step="1" value="0"> 分</label>
+          <label id="schShutdownWrap"><input type="checkbox" id="schShutdown"> 同步后自动关机</label>
+        </div>
+        <div style="margin-top:14px"><button class="btn ghost" id="btnSaveSched">保存设置</button></div>
+        <div class="note" id="schModeHelp"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>定时关机</h2><span class="state" id="sdState">读取中…</span></div>
+        <div class="field">
+          <label><input type="checkbox" id="sdEnabled"> 启用定时关机</label>
+          <label>时间 <input type="time" id="sdTime" value="23:30"></label>
+        </div>
+        <div style="margin-top:14px"><button class="btn ghost" id="btnSaveSd">保存设置</button></div>
+        <div class="note">与定时同步相互独立：到点直接关机；若正在抓取则顺延到任务结束后。到点前 2 分钟顶部出现提示条，点「取消关机」即可中止本次。</div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>使用说明</h2></div>
+        <ol class="guide">
+          <li>点击<strong>开始抓取</strong>：先增量更新会员详情，再抓取订单（约 1900 位会员 / 1.8 万单，最近 10 笔抓完整详情）。</li>
+          <li>点击<strong>暂停</strong>：停止进程，<strong>已抓数据全部保留</strong>；再点开始自动续传。</li>
+          <li>抓取期间保持洗衣管家开启并已登录；本页面可关闭，服务在后台继续运行（<code>127.0.0.1:8791</code>）。</li>
+          <li>完成后点<strong>刷新查询页数据</strong>，再到<strong>查询页面</strong>查看衣物、照片与订单状态。</li>
+          <li>若提示调试端口不可用：退出洗衣管家，双击<strong>以调试模式启动洗衣管家.cmd</strong> 后重试。</li>
+          <li><strong>自动清理</strong>：每次完成或服务启动时保留最近 2 次文件，更早的移入回收站，可找回。</li>
+        </ol>
+      </section>
+    </div>
+  </div>
+
+  <footer>本地运行 · 全程只读 · 不修改洗衣管家任何数据</footer>
+</div>
+
+<div class="toast" id="toast"></div>
 
 <script>
 (function(){
   'use strict';
   var $ = function(s){ return document.querySelector(s); };
-  var PHASE_TEXT = { idle:'未运行', deep:'阶段 1 · 会员详情增量更新', orders:'阶段 2 · 订单抓取中', paused:'已暂停（进度保留）', done:'已完成', failed:'异常退出' };
   var serverOk = true;
 
   var MY_TOKEN = (new URLSearchParams(location.search)).get('token') || '';
@@ -169,7 +261,10 @@
         : st.phase === 'done' ? '点击「开始抓取」可再次运行（自动跳过已抓取内容）'
         : st.phase === 'failed' ? '请查看日志中的错误信息' : '点击「开始抓取」运行');
 
-    // 进度条
+    var live = $('#livePill');
+    live.className = 'live' + (st.running ? ' blink' : ' off');
+    $('#liveText').textContent = st.running ? '运行中' : (st.phase === 'paused' ? '已暂停' : st.phase === 'done' ? '已完成' : '未运行');
+
     var pct = 0, txt = '—';
     if (st.phase === 'deep' && st.deepProgress && st.deepProgress.total > 0) {
       pct = Math.round(100 * st.deepProgress.done / st.deepProgress.total);
@@ -182,7 +277,6 @@
     $('#barFill').style.width = pct + '%';
     $('#barText').textContent = txt;
 
-    // 统计
     var s = st.stats || {};
     var items = [
       ['会员总数', s.totalMembers != null ? s.totalMembers : '—'],
@@ -194,7 +288,6 @@
     ];
     $('#stats').innerHTML = items.map(function(x){ return '<div class="stat"><div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div></div>'; }).join('');
 
-    // 环境芯片
     var chips = [];
     chips.push(st.cdp === 'ok' ? '<span class="chip">调试端口 <b>正常</b></span>' : '<span class="chip bad">调试端口不可用 — 需以调试模式重启洗衣管家</span>');
     if (st.compare) chips.push('<span class="chip">比对：无需更新 <b>' + st.compare.skip + '</b> · 需抓取 <b>' + st.compare.fetch + '</b></span>');
@@ -212,27 +305,24 @@
     if (st.lastCleanup) chips.push('<span class="chip">自动清理 <b>移除 ' + st.lastCleanup.removed + ' 个</b> · ' + (st.lastCleanup.atText || '') + '</span>');
     $('#chips').innerHTML = chips.join('');
 
-    // 关机倒计时提示
     var sb = $('#shutdownBanner');
     if (st.shutdownPendingSecs > 0) {
       sb.style.display = 'flex';
-      $('#shutdownText').textContent = (st.shutdownPendingReason === 'scheduled' ? '⏰ 定时关机时间已到' : '同步完成') + ' — 系统将在约 ' + st.shutdownPendingSecs + ' 秒后自动关机。如需继续使用电脑，请点击取消关机。';
+      $('#shutdownText').textContent = (st.shutdownPendingReason === 'scheduled' ? '定时关机时间已到' : '同步完成') + ' — 系统将在约 ' + st.shutdownPendingSecs + ' 秒后自动关机。如需继续使用电脑，请点击取消关机。';
     } else { sb.style.display = 'none'; }
 
-    // 日志
     var log = $('#log');
     var keepScroll = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
     log.textContent = (st.logTail || []).join('\n') || '—';
     if (keepScroll) log.scrollTop = log.scrollHeight;
     $('#logMeta').textContent = st.running ? '运行中' : '已停止';
 
-    // 按钮
     var bs = $('#btnStart');
     bs.disabled = !!st.running;
     bs.textContent = (st.phase === 'paused' || (s.doneMembers > 0 && !st.running)) ? '继续抓取' : '开始抓取';
     $('#btnPause').disabled = !st.running;
     $('#btnRebuild').disabled = !!st.running || !!st.rebuilding;
-  $('#btnCleanup').disabled = !!st.running;
+    $('#btnCleanup').disabled = !!st.running;
   }
 
   function poll(){
@@ -244,7 +334,7 @@
         serverOk = false;
         $('#phase').textContent = '服务未连接';
         $('#phase').className = 'phase fail';
-        $('#phaseSub').innerHTML = '请双击工具目录里的 <code>打开订单抓取操作台.cmd</code> 启动服务后再操作。';
+        $('#phaseSub').textContent = '请双击工具目录里的 打开订单抓取操作台.cmd 启动服务后再操作。';
       }
     });
   }
@@ -254,7 +344,7 @@
     api('/api/start', 'POST', {}).then(function(r){
       if (r.j && r.j.error) toast(r.j.error);
       poll();
-    }).catch(function(){ toast('启动请求失败'); }).finally ? null : null;
+    }).catch(function(){ toast('启动请求失败'); poll(); });
     setTimeout(function(){ poll(); }, 800);
   });
   $('#btnPause').addEventListener('click', function(){
@@ -278,14 +368,13 @@
   $('#btnHome').addEventListener('click', function(){ location.href = '/home/'; });
   $('#btnFolder').addEventListener('click', function(){ api('/api/open', 'POST', { what: 'folder' }); });
 
-  // 定时同步设置
   function schedDesc(s){
     if (!s.enabled) return '未启用';
     if (s.mode === 'hourly') {
       var mmh = /:(\d{2})$/.exec(s.time || '00:00');
       return '已启用：每小时（第 ' + (mmh ? mmh[1] : '00') + ' 分）';
     }
-    return '已启用：每天 ' + s.time + (s.shutdownAfter ? ' · 同步后自动关机' : '');
+    return '已启用：每天 ' + s.time + (s.shutdownAfter ? ' · 同步后关机' : '');
   }
   function schedStateText(s){ $('#schedState').textContent = schedDesc(s); }
   function schedModeHelp(){
@@ -295,8 +384,8 @@
     $('#schShutdown').disabled = hourly;
     $('#schShutdownWrap').style.opacity = hourly ? '0.45' : '1';
     $('#schModeHelp').textContent = hourly
-      ? '每小时模式：每到整点第 ' + ($('#schMinute').value || '0') + ' 分自动同步一次；若上次同步还没跑完，跑完后会自动补上本小时这一次（跨小时则顺延到下一个整点）。每小时模式不支持「同步后自动关机」（每小时都关机会打断同步循环）。营业时段也会执行，属增量抓取、请求量很小。'
-      : '勾选「同步完成后自动关机」：每次同步完成（手动点「开始」或定时触发均可）约 2 分钟自动关机（期间页面顶部出现红色提示条，可点击取消）。建议把定时设在打烊后（如 23:00），避免影响营业。';
+      ? '每小时模式：每到整点第 ' + ($('#schMinute').value || '0') + ' 分自动同步一次；若上次没跑完，跑完后会自动补上本小时这一次。每小时模式不支持「同步后自动关机」。'
+      : '每天到点自动执行「会员详情增量 + 订单抓取」，完成后刷新查询页；可勾选「同步后自动关机」实现夜间全自动。建议设在打烊后（如 23:00）。';
   }
   function loadSched(){
     api('/api/schedule').then(function(r){
@@ -333,7 +422,7 @@
       poll();
     }).catch(function(){ b.disabled = false; toast('保存失败'); });
   });
-  // 独立定时关机设置（与定时同步解耦）
+
   function sdDesc(s){ return s.enabled ? ('已启用：每天 ' + s.time + ' 自动关机') : '未启用'; }
   function sdStateText(s){ $('#sdState').textContent = sdDesc(s); }
   function loadSd(){
@@ -365,7 +454,6 @@
   });
   loadSched();
   loadSd();
-
   poll();
   setInterval(poll, 2000);
 })();

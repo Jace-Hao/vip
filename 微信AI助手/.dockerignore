@@ -1,0 +1,16 @@
+# 构建上下文里排除：运行时数据/密钥、日志、本地脚本与文档
+data/
+data-cache/
+node_modules/
+*.cmd
+*.vbs
+*.md
+*.log
+Dockerfile
+.dockerignore
+package-lock.json
+控制面板.html
+test_local.mjs
+tools/
+上云部署指南.html
+使用文档.md

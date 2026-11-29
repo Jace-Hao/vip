@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>微信AI助手 · 管理控制台</title>
+<style>
+:root{
+  --bg-page:#F7F8FA; --card:#FFFFFF; --bg-dark:#0F1725; --bg-dark-card:#16213A;
+  --primary:#3E7CC0; --primary-deep:#2E629B; --green:#329B6D; --coral:#FC5C3C; --amber:#F4A325;
+  --text-strong:#0F1725; --text-body:#3D4A5C; --text-sub:#8A94A6; --stroke:#E3E8F0;
+  --shadow:0 1px 2px rgba(15,23,37,.06), 0 2px 8px rgba(15,23,37,.06);
+  --font-sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg-page);color:var(--text-body);font-family:var(--font-sans);font-size:14px;line-height:1.6}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 20px 60px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:20px;flex-wrap:wrap}
+header .logo{width:40px;height:40px;border-radius:10px;background:var(--bg-dark);display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px}
+header h1{font-size:20px;color:var(--text-strong)}
+header .sub{color:var(--text-sub);font-size:12px}
+.token-box{margin-left:auto;display:flex;gap:8px;align-items:center}
+.token-box input{width:220px}
+.grid{display:grid;gap:14px}
+.cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--stroke);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+.card .k{font-size:12px;color:var(--text-sub)}
+.card .v{font-size:22px;font-weight:600;color:var(--text-strong);margin-top:2px}
+.card .v small{font-size:12px;font-weight:400;color:var(--text-sub)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.dot.ok{background:var(--green)} .dot.warn{background:var(--amber)} .dot.bad{background:var(--coral)}
+section{background:var(--card);border:1px solid var(--stroke);border-radius:12px;padding:18px 20px;box-shadow:var(--shadow);margin-bottom:14px}
+section h2{font-size:15px;color:var(--text-strong);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+section h2 .tag{font-size:11px;font-weight:400;color:var(--text-sub)}
+label{display:block;font-size:12px;color:var(--text-sub);margin:10px 0 4px}
+input[type=text],input[type=password],input[type=number],select,textarea{
+  width:100%;padding:8px 10px;border:1px solid var(--stroke);border-radius:8px;font-size:13px;font-family:var(--font-sans);
+  background:#fff;color:var(--text-strong)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--primary)}
+textarea{min-height:70px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+@media(max-width:720px){.row,.row3{grid-template-columns:1fr}}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;cursor:pointer;font-family:var(--font-sans)}
+.btn:hover{background:var(--primary-deep)}
+.btn.ghost{background:#fff;color:var(--primary);border:1px solid var(--primary)}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{padding:5px 10px;border-radius:999px;background:#EEF3F9;color:var(--primary-deep);font-size:12px;cursor:pointer;border:1px solid transparent}
+.chip:hover{border-color:var(--primary)}
+.reply{background:var(--bg-dark);color:#DCE6F2;border-radius:10px;padding:14px;white-space:pre-wrap;font-size:13px;min-height:60px;margin-top:10px}
+.reply .meta{color:#7A8BA3;font-size:11px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--stroke);text-align:left}
+th{color:var(--text-sub);font-weight:500}
+.muted{color:var(--text-sub)}
+.mono{font-family:Consolas,monospace;font-size:12px}
+.hint{background:#FFF8EC;border:1px solid #F5DFA8;color:#8A6116;border-radius:8px;padding:10px 12px;font-size:12px;margin-top:10px}
+.ok-text{color:var(--green)} .bad-text{color:var(--coral)}
+.scroll{max-height:300px;overflow:auto;border:1px solid var(--stroke);border-radius:8px}
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:var(--bg-dark);color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">💬</div>
+    <div>
+      <h1>微信AI助手 · 管理控制台</h1>
+      <div class="sub">洗衣管家会员数据 · 服务号自动回复</div>
+    </div>
+    <div class="token-box">
+      <input type="password" id="tokenInput" placeholder="管理口令（启动时控制台有显示）">
+      <button class="btn ghost sm" onclick="saveToken()">保存</button>
+    </div>
+  </header>
+
+  <div class="grid cards" id="statusCards">
+    <div class="card"><div class="k">会员数</div><div class="v" id="stMembers">—</div></div>
+    <div class="card"><div class="k">订单数</div><div class="v" id="stOrders">—</div></div>
+    <div class="card"><div class="k">微信绑定</div><div class="v" id="stBindings">—</div></div>
+    <div class="card"><div class="k">数据时间</div><div class="v" id="stDataTime" style="font-size:14px">—</div></div>
+    <div class="card"><div class="k">服务号配置</div><div class="v" id="stWechat" style="font-size:14px">—</div></div>
+    <div class="card"><div class="k">AI 引擎</div><div class="v" id="stAI" style="font-size:14px">—</div></div>
+  </div>
+
+  <section>
+    <h2>⚙️ 服务号配置 <span class="tag">修改后即时生效（端口除外）</span></h2>
+    <div class="hint" style="background:#EEF3F9;border-color:#C9D9EC;color:#2E629B;margin-top:0">
+      <strong>当前生效配置（以此为准，与微信后台保持一致）</strong><br>
+      公网入口 URL：<span class="mono" id="curUrl">检测中…</span> <button class="btn ghost sm" onclick="copyText(document.getElementById('curUrl').textContent)">复制</button><br>
+      Token：<span class="mono" id="curToken">—</span> <button class="btn ghost sm" onclick="copyText(document.getElementById('curToken').textContent)">复制</button><br>
+      EncodingAESKey：<span class="mono" id="curAes">—</span> <button class="btn ghost sm" onclick="copyText(document.getElementById('curAes').textContent)">复制</button><br>
+      <span class="muted">URL 由运行中的隧道实时提供；隧道每重启一次域名就会变，变了就要回微信后台重新提交。</span>
+    </div>
+    <div class="row">
+      <div><label>AppID（服务号应用ID）</label><input type="text" id="cfgAppid" placeholder="wxXXXXXXXXXXXX"></div>
+      <div><label>AppSecret（服务号应用密钥）</label><input type="password" id="cfgSecret" placeholder="在服务号后台「基本配置」查看"></div>
+    </div>
+    <div class="row">
+      <div><label>Token（服务器配置里的令牌，自定义）</label><input type="text" id="cfgToken" placeholder="与微信后台保持一致"></div>
+      <div><label>EncodingAESKey（消息加解密密钥，43位）</label><input type="text" id="cfgAes" placeholder="安全模式必填；留空=明文模式"></div>
+    </div>
+    <h2 style="margin-top:18px">🤖 AI 引擎配置 <span class="tag">不配置也能用（纯规则引擎）</span></h2>
+    <div class="row">
+      <div><label>接口地址（OpenAI 兼容）</label><input type="text" id="cfgAiBase" placeholder="https://api.deepseek.com/v1"></div>
+      <div><label>模型</label><input type="text" id="cfgAiModel" placeholder="deepseek-chat"></div>
+    </div>
+    <div class="row">
+      <div><label>API Key</label><input type="password" id="cfgAiKey" placeholder="sk-..."></div>
+      <div><label>启用大模型</label><select id="cfgAiEnabled"><option value="0">关闭（规则引擎）</option><option value="1">开启</option></select></div>
+    </div>
+    <h2 style="margin-top:18px">🏪 门店信息</h2>
+    <div class="row">
+      <div><label>门店名称</label><input type="text" id="cfgShopName"></div>
+      <div><label>人工客服电话（转人工时发给客户）</label><input type="text" id="cfgShopPhone" placeholder="可留空"></div>
+    </div>
+    <div class="btnrow">
+      <button class="btn" onclick="saveConfig()">保存配置</button>
+      <span class="muted" id="cfgMsg"></span>
+    </div>
+    <div class="hint">💡 未认证的服务号无法使用客服消息接口与网页授权；个人订阅号不支持。建议使用<strong>已认证服务号</strong>，消息加解密方式选「安全模式」。</div>
+  </section>
+
+  <section>
+    <h2>🧪 模拟测试 <span class="tag">不经过微信服务器，直接走完整对话流程</span></h2>
+    <div class="row">
+      <div><label>模拟 OpenID</label><input type="text" id="simOpenid" value="sim_test_001"></div>
+      <div><label>消息内容</label><input type="text" id="simText" placeholder="例如：订单 / 余额 / 15153504561" onkeydown="if(event.key==='Enter')simulate()"></div>
+    </div>
+    <div class="btnrow">
+      <button class="btn" onclick="simulate()">发送</button>
+      <span class="chip" onclick="quickSim('订单')">订单</span>
+      <span class="chip" onclick="quickSim('余额')">余额</span>
+      <span class="chip" onclick="quickSim('我的信息')">我的信息</span>
+      <span class="chip" onclick="quickSim('卡券')">卡券</span>
+      <span class="chip" onclick="quickSim('帮助')">帮助</span>
+      <span class="chip" onclick="quickSim('人工')">人工</span>
+      <span class="chip" onclick="quickSim('15153504561')">绑定示例手机号</span>
+    </div>
+    <div class="reply" id="simReply">回复内容会显示在这里…</div>
+  </section>
+
+  <section>
+    <h2>📢 主动推送测试 <span class="tag">客服消息接口：客户 48 小时内互动过才能收到</span></h2>
+    <div class="row">
+      <div><label>OpenID（已绑定的客户）</label><input type="text" id="pushOpenid" placeholder="从下方绑定列表复制"></div>
+      <div><label>消息内容</label><input type="text" id="pushText" placeholder="例如：您的衣服洗好了，可以来取啦～"></div>
+    </div>
+    <div class="btnrow"><button class="btn" onclick="pushMsg()">推送</button><span class="muted" id="pushMsg2"></span></div>
+  </section>
+
+  <section>
+    <h2>🔗 微信绑定列表 <span class="tag" id="bindCount"></span></h2>
+    <div class="scroll"><table id="bindTable"><thead><tr><th>OpenID</th><th>姓名</th><th>手机号</th><th>会员ID</th><th>绑定时间</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>💬 最近对话 <span class="tag">最多60条，按天存档于 data/ 目录</span></h2>
+    <div class="scroll"><table id="convTable"><thead><tr><th>时间</th><th>OpenID</th><th>类型</th><th>内容 / 回复</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>🌐 公网暴露（服务号要求 URL 可达）</h2>
+    <p class="muted" style="font-size:13px">微信服务器需要能访问你的 80/443 端口。店里有公网 IP 就路由器映射；没有的话用项目自带的 cloudflared 免费隧道：</p>
+    <div class="reply mono" style="min-height:auto" id="cfCmd">app\cloudflared.exe tunnel --url http://127.0.0.1:8792 --no-autoupdate</div>
+    <div class="btnrow">
+      <button class="btn ghost sm" onclick="copyCf()">复制命令</button>
+      <span class="muted">运行后把得到的 https://xxxx.trycloudflare.com 域名，加上 /wechat 填到服务号后台「服务器配置」的 URL 处。</span>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let TOKEN = localStorage.getItem('wxai_admin_token') || '';
+const $ = id => document.getElementById(id);
+function saveToken(){ TOKEN = $('tokenInput').value.trim(); localStorage.setItem('wxai_admin_token', TOKEN); toast('口令已保存'); refresh(); }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',1800); }
+async function api(path, opts={}){
+  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-Admin-Token':TOKEN}});
+  const j = await r.json().catch(()=>({ok:false,error:'返回异常'}));
+  return j;
+}
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function refresh(){
+  if(!TOKEN){ $('stWechat').innerHTML='<span class="dot warn"></span>未登录'; return; }
+  const j = await api('/api/status');
+  if(!j.ok) return;
+  $('stMembers').textContent = j.data.members ?? '—';
+  $('stOrders').textContent = j.data.orders ?? '—';
+  $('stBindings').textContent = j.data.bindingCount ?? '—';
+  $('stDataTime').textContent = j.data.loadedAt ? new Date(j.data.loadedAt).toLocaleString('zh-CN',{hour12:false}) : '—';
+  $('stWechat').innerHTML = j.wechat.configured
+    ? `<span class="dot ${j.wechat.token.hasToken?'ok':'warn'}"></span>已配置${j.wechat.token.hasToken?' · token有效('+j.wechat.token.expiresInSec+'s)':' · token未获取'}${j.wechat.safeMode?' · 安全模式':' · 明文模式'}`
+    : '<span class="dot bad"></span>未配置';
+  $('stAI').innerHTML = j.ai.enabled
+    ? `<span class="dot ok"></span>大模型 · ${esc(j.ai.model)}`
+    : '<span class="dot warn"></span>规则引擎';
+  $('curUrl').textContent = j.publicUrl || '未检测到隧道（请先运行「开启公网访问.cmd」）';
+  const c = await api('/api/config');
+  if (c.ok) {
+    $('curToken').textContent = c.wechat.token || '（未设置）';
+    $('curAes').textContent = c.wechat.aesKey || '（未设置，当前为明文模式）';
+  }
+}
+function copyText(t){ if(!t || t.startsWith('（') || t.startsWith('未检测')){ toast('无可复制内容'); return; } navigator.clipboard.writeText(t).then(()=>toast('已复制：'+t.slice(0,40)+(t.length>40?'…':''))); }
+async function loadConfigForm(){
+  const j = await api('/api/status');
+  if(!j.ok) return;
+  // 配置值通过 status 之外的接口拿不到明文密钥，这里只回填非密钥项；密钥由用户重新输入
+  $('cfgAiEnabled').value = j.ai.enabled ? '1' : '0';
+}
+async function saveConfig(){
+  const body = {
+    shopName: $('cfgShopName').value.trim(),
+    shopPhone: $('cfgShopPhone').value.trim(),
+    wechat: {}, ai: {},
+  };
+  if($('cfgAppid').value.trim()) body.wechat.appid = $('cfgAppid').value.trim();
+  if($('cfgSecret').value.trim()) body.wechat.appsecret = $('cfgSecret').value.trim();
+  if($('cfgToken').value.trim()) body.wechat.token = $('cfgToken').value.trim();
+  if($('cfgAes').value.trim()) body.wechat.aesKey = $('cfgAes').value.trim();
+  if($('cfgAiBase').value.trim()) body.ai.baseUrl = $('cfgAiBase').value.trim();
+  if($('cfgAiModel').value.trim()) body.ai.model = $('cfgAiModel').value.trim();
+  if($('cfgAiKey').value.trim()) body.ai.apiKey = $('cfgAiKey').value.trim();
+  body.ai.enabled = $('cfgAiEnabled').value === '1';
+  const j = await api('/api/config', {method:'POST', body: JSON.stringify(body)});
+  $('cfgMsg').textContent = j.ok ? '✅ 已保存' : '❌ ' + (j.error||'失败');
+  $('cfgMsg').className = j.ok ? 'ok-text' : 'bad-text';
+  refresh();
+}
+async function simulate(){
+  const openid = $('simOpenid').value.trim() || 'sim_test_001';
+  const text = $('simText').value.trim();
+  if(!text) return;
+  $('simReply').textContent = '思考中…';
+  const j = await api('/api/simulate', {method:'POST', body: JSON.stringify({openid, text})});
+  $('simReply').innerHTML = esc(j.reply || j.error || '无回复') + `<div class="meta">意图：${esc(j.intent||'—')}</div>`;
+}
+function quickSim(t){ $('simText').value = t; simulate(); }
+async function pushMsg(){
+  const openid = $('pushOpenid').value.trim(), text = $('pushText').value.trim();
+  if(!openid || !text) return;
+  const j = await api('/api/notify', {method:'POST', body: JSON.stringify({openid, text})});
+  $('pushMsg2').textContent = j.ok ? '✅ 已推送' : '❌ ' + (j.error || JSON.stringify(j.results));
+  $('pushMsg2').className = j.ok ? 'ok-text' : 'bad-text';
+}
+async function loadLists(){
+  if(!TOKEN) return;
+  const [b, c] = await Promise.all([api('/api/bindings'), api('/api/conversations')]);
+  if(b.ok){
+    $('bindCount').textContent = `共 ${b.items.length} 位`;
+    $('bindTable').querySelector('tbody').innerHTML = b.items.map(x=>`<tr><td class="mono">${esc(x.openid)}</td><td>${esc(x.name)}</td><td class="mono">${esc(x.phone)}</td><td class="mono">${esc(x.uid)}</td><td class="muted">${x.boundAt?new Date(x.boundAt).toLocaleString('zh-CN',{hour12:false}):'—'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">暂无绑定</td></tr>';
+  }
+  if(c.ok){
+    $('convTable').querySelector('tbody').innerHTML = c.items.map(x=>`<tr><td class="muted mono">${esc(x.t).slice(5,16)}</td><td class="mono">${esc((x.openid||'').slice(0,10))}</td><td>${esc(x.type||'')}</td><td>${x.dir==='in'?esc(x.text||''):'<span class="ok-text">↩ '+esc(x.reply||'')+'</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">暂无对话</td></tr>';
+  }
+}
+function copyCf(){
+  navigator.clipboard.writeText($('cfCmd').textContent).then(()=>toast('命令已复制'));
+}
+$('tokenInput').value = TOKEN;
+refresh(); loadConfigForm(); loadLists();
+setInterval(()=>{ refresh(); loadLists(); }, 5000);
+</script>
+</body>
+</html>
