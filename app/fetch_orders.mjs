@@ -28,6 +28,7 @@
  * ============================================================ */
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { RateLimiter, pickNum, backoffSeconds } from './rate_limit.mjs';
@@ -546,6 +547,29 @@ async function fetchMemberOrders(cdp, m, rackMap, prevOrders) {
   return { orders: details, rows: orders, failedOrders: 0, complete: true, listSig: listSig(orders, rackMap) };
 }
 
+/* 流式逐行读取订单主库 jsonl，按 uid 保留最后一行。
+   背景：.orders_results.jsonl 已涨到 577MB，一处 readFileSync(path,'utf8') 会一次性构造
+   超过 V8 单字符串上限（0x1fffffe8 字符）的字符串而崩溃；改为 readline 逐行读取，
+   内存只驻留单行文本 + 结果 Map，不再构造整文件字符串。
+   语义与原实现完全一致：空行跳过、JSON.parse 失败行忽略、o.uid != null 时以 String(o.uid)
+   为 key，Map.set 覆盖保证每个 uid 只保留最后一行（顺序无关）。
+   函数声明提升，runBatch 在 main() 运行时可直接调用。 */
+async function readJsonlLastByUid(jsonlPath) {
+  const byUid = new Map();
+  const rl = readline.createInterface({
+    input: fs.createReadStream(jsonlPath, { encoding: 'utf8' }),
+    crlfDelay: Infinity,
+  });
+  for await (const ln of rl) {
+    if (!ln) continue;
+    try {
+      const o = JSON.parse(ln);
+      if (o && o.uid != null) byUid.set(String(o.uid), o);
+    } catch (e) { /* ignore：与原一次性读取逻辑一致，坏行直接跳过 */ }
+  }
+  return byUid;
+}
+
 async function runBatch(cdp, sample) {
   const members = loadMembersFromExport().filter((m) => Number(m.onum) > 0);
   const stride = Math.max(1, Math.floor(members.length / sample));
@@ -562,11 +586,7 @@ async function runBatch(cdp, sample) {
     const age = Date.now() - fs.statSync(jsonlPath).mtimeMs;
     if (age > 7 * 24 * 3600 * 1000) fs.unlinkSync(jsonlPath);
     else {
-      const lastByUid = new Map();
-      for (const ln of fs.readFileSync(jsonlPath, 'utf8').split(/\r?\n/)) {
-        if (!ln) continue;
-        try { const o = JSON.parse(ln); if (o && o.uid != null) lastByUid.set(String(o.uid), o); } catch (e) { /* ignore */ }
-      }
+      const lastByUid = await readJsonlLastByUid(jsonlPath);
       for (const [u, o] of lastByUid) {
         doneUids.add(u);
         lastRowMap.set(u, o);
@@ -738,13 +758,7 @@ async function runBatch(cdp, sample) {
     }
   }
 
-  const byUid = new Map();
-  if (fs.existsSync(jsonlPath)) {
-    for (const ln of fs.readFileSync(jsonlPath, 'utf8').split(/\r?\n/)) {
-      if (!ln) continue;
-      try { const o = JSON.parse(ln); if (o && o.uid != null) byUid.set(String(o.uid), o); } catch (e) { /* ignore */ }
-    }
-  }
+  const byUid = fs.existsSync(jsonlPath) ? await readJsonlLastByUid(jsonlPath) : new Map();
   const all = Array.from(byUid.values());
   const ts = stamp();
   const label = picked.length >= members.length ? '全量' : `抽样${sample}`;
