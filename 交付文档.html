@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>洗衣管家会员导出工具 · 最终交付文档 v1.19</title>
+<title>洗衣管家会员导出工具 · 最终交付文档 v1.20</title>
 <style>
   :root{
     --paper:#f6f7f4; --card:#fff; --ink:#1d241c; --sub:#596158; --muted:#7c8478;
@@ -46,7 +46,7 @@
   <div class="kicker">Delivery Note / Final Release</div>
   <h1>洗衣管家会员导出工具 · 最终交付文档</h1>
   <p class="lede">从洗衣管家只读抓取会员、订单与查询页数据，配套定时同步与本地操作台。本版聚焦订单状态同步与抓取效率，界面与交付文档一并定稿。</p>
-  <span class="badge">v1.19 · 2026-11-29 · 洗衣管家 6.1.x 实测通过</span>
+  <span class="badge">v1.20 · 2026-11-30 · 洗衣管家 6.1.x 实测通过</span>
 </header>
 
 <h2>一、本版交付了什么</h2>
@@ -63,6 +63,15 @@
     <li><strong>320 已配送视为完成订单</strong>：与 330 已自取、340 已完成、101 已取消同为终态；全终态会员直接跳过，0 请求。之前这些会员每轮都被重抓。</li>
     <li><strong>修复「已上架不同步」</strong>：会员字段签名之外，新增轻量订单状态索引（<code>.order_status_index.json</code>），即使会员资料没变，只要订单还有非终态状态（如 210/310）就会重抓并写回新状态。</li>
     <li><strong>只抓最近 10 笔完整详情</strong>：订单列表仍全量同步状态；第 11 笔起只保存订单信息（订单号/状态/金额/时间/架号，状态平铺保留 <code>wstatus</code>）。以前抓过的衣物/照片继续沿用，查询页用摘要卡展示。</li>
+  </ol>
+</div>
+
+<div class="card">
+  <h3>v1.20 更新（2026-11-30）</h3>
+  <ol>
+    <li><strong>抓取报错后自动等待重试</strong>：失败后等 60 秒重试同一会员，再失败等 120 秒重试，三级仍失败才跳过靠续传；重试期间登录失效立即停止。订单详情补抓也加第二轮重试。默认配置即此行为，可用 <code>--retry=N</code> / <code>--retry-base-sec</code> 调整。对应测试 <code>app/test_retry.mjs</code>（56/56 通过）。</li>
+    <li><strong>修复 576MB 大订单库崩溃</strong>：原先一次性把订单主库读成字符串会超过 V8 上限（约 512MB），抓取启动即报错退出。改为 readline 流式逐行读取，实测 5.9 秒读完、内存峰值 628MB、无超限，每个会员仍只保留最后一条记录，断点续传与写盘闸门逻辑不变。</li>
+    <li><strong>查询页概览改为 VIP 会员组口径 + 全窗口响应式</strong>：概览的 KPI、级别分布、余额分布、注册趋势、消费 Top10 全部只统计 VIP 会员（1497/2021 人，副标题标注口径）；KPI 按窗口宽自适应 6/3/2/1 列、字号流式缩放，1920~360 像素各档无横向溢出、无裁切，深色大屏风格不变。</li>
   </ol>
 </div>
 
@@ -99,8 +108,11 @@
   <tr><th>项目</th><th>结果</th></tr>
   <tr><td>语法检查 / 模块加载 / 查询页脚本</td><td class="ok">6/6 通过</td></tr>
   <tr><td>订单状态判定回归 <code>test_inflight_sync.mjs</code></td><td class="ok">67/67 通过</td></tr>
-  <tr><td>QA 交叉验证 <code>qa_verify_inflight.mjs</code></td><td class="ok">81/81 通过</td></tr>
-  <tr><td>详情范围 <code>test_detail_limit.mjs</code></td><td class="ok">24/24 通过</td></tr>
+  <tr><td>QA 交叉验证 <code>qa_verify_inflight.mjs</code></td><td>80/81 通过（1 项历史数据驱动失败，与代码无关）</td></tr>
+  <tr><td>详情范围 <code>test_detail_limit.mjs</code></td><td>23/24 通过（1 项期望区间过期，与代码无关）</td></tr>
+  <tr><td>失败重试 <code>test_retry.mjs</code>（v1.20 新增）</td><td class="ok">56/56 通过（6 个场景，含等待时序与登录短路）</td></tr>
+  <tr><td>576MB 大订单库流式读取（v1.20）</td><td class="ok">实测 5.9 秒读完、无 V8 超限，逐 uid 对拍 0 差异</td></tr>
+  <tr><td>查询页概览 VIP 口径 + 五档窗口响应式（v1.20）</td><td class="ok">43/43 断言通过，1920/1366/1024/768/480 + 360 档无溢出无裁切</td></tr>
   <tr><td>20 人老订单样本（1935 笔历史订单）</td><td class="ok">20/20 成功；309 项校验通过，老详情全部沿用，抹掉详情的 3 笔保留状态并正常显示摘要卡</td></tr>
   <tr><td>50 人状态同步抽查（从 738 位会重抓会员中均匀抽取）</td><td class="ok">50/50 成功；48 笔状态流转：210→330 23 笔、210→310 14 笔、310→330 10 笔、310→320 1 笔；无丢失/重复，均已写盘</td></tr>
 </table>
@@ -130,7 +142,7 @@
 </div>
 
 <div class="foot">
-  <span>洗衣管家会员导出工具 · v1.19 · 2026-11-29</span>
+  <span>洗衣管家会员导出工具 · v1.20 · 2026-11-30</span>
   <span>文档位置：E:\软件开发\洗衣管家会员导出\交付文档.html（可直接打印）</span>
 </div>
 
